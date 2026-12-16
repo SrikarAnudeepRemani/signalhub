@@ -15,25 +15,25 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 
+from app.connectors.registry import SIGNALS, names, signal_name
 from app.core.config import get_settings
 from app.core.context import get_ctx
 from app.core.errors import AppError
 from app.core.services import connections, items, users
 from app.core.services.overview import overview
-from app.core.signals import SIGNALS
+from app.core.signals import CATEGORIES
 from app.core.util import parse_iso, utcnow
 
 log = logging.getLogger(__name__)
 
-ICONS = {"messaging": "💬", "email": "✉️", "voice": "🎙️", "calendar": "📅"}
 STATUS_ICONS = {"connected": "✅", "pending": "⏳", "error": "⚠️", "disconnected": "⚪"}
 HELP = (
     "**SignalHub commands**\n\n"
     "- `today` — summary of the day and your next meetings\n"
-    "- `status` — connection status of your 8 signals\n"
+    "- `status` — connection status of your signals\n"
     "- `recent [signal]` — latest captured items (e.g. `recent slack`)\n"
     "- `search <words>` — search everything captured\n"
-    "- `connect <signal>` — get a sign-in link (slack, teams, outlook_mail, outlook_calendar, google_calendar)\n"
+    f"- `connect <signal>` — get a sign-in link ({', '.join(i for i, s in SIGNALS.items() if s.connect == 'oauth')})\n"
     "- `disconnect <signal>` — stop capture and revoke access\n"
     "- `notify on` / `notify off` — tell me here when something is captured\n\n"
     "Open the **SignalHub** tab for the full dashboard."
@@ -75,13 +75,12 @@ def render_items(rows: list[dict], title: str) -> str:
         return f"**{title}**\n\nNothing captured yet."
     lines = [f"**{title}**", ""]
     for r in rows:
-        icon = ICONS.get(r.get("category", ""), "•")
+        icon = CATEGORIES[r["category"]].emoji if r.get("category") in CATEGORIES else "•"
         actor = (r.get("actor") or {}).get("name")
         body = (r.get("body") or "").replace("\n", " ")
         snippet = (body[:110] + "…") if len(body) > 110 else body
         when = r.get("occurredAt", "")[:16].replace("T", " ")
-        name = SIGNALS[r["signal"]].name if r.get("signal") in SIGNALS else r.get("signal")
-        lines.append(f"- {icon} **{r.get('title')}**" + (f" — {actor}" if actor else "") + f"\n  {snippet} _({name} · {when} UTC)_")
+        lines.append(f"- {icon} **{r.get('title')}**" + (f" — {actor}" if actor else "") + f"\n  {snippet} _({signal_name(r.get('signal', ''))} · {when} UTC)_")
     return "\n".join(lines)
 
 
@@ -154,8 +153,8 @@ async def handle_message(ctx) -> None:
         elif cmd == "status":
             await ctx.send(render_status(await connections.list_status(uid)))
         elif cmd == "recent":
-            sid = connections.parse_signal(arg).value if arg else None
-            title = f"Latest from {SIGNALS[sid].name}" if sid else "Latest captured items"
+            sid = connections.parse_signal(arg) if arg else None
+            title = f"Latest from {signal_name(sid)}" if sid else "Latest captured items"
             await ctx.send(render_items(await items.recent(uid, sid, 5), title))
         elif cmd == "search":
             if not arg:
@@ -164,17 +163,15 @@ async def handle_message(ctx) -> None:
             await ctx.send(render_items(await items.search(uid, arg, None, 5), f"Results for “{arg}”"))
         elif cmd == "connect":
             sid = connections.parse_signal(arg or "?")
-            info = SIGNALS[sid]
-            if info.connect_kind != "oauth":
-                await ctx.send(f"{info.name} needs {'an app-specific password' if info.connect_kind == 'form' else 'your phone'} — "
-                               "connect it from the **SignalHub** tab.")
-                return
-            start = await connections.begin_connect(uid, sid, surface="teams")
-            await ctx.send(f"[**Connect {info.name}**]({start.auth_url}) — the link is valid for 15 minutes.")
+            url = await connections.sign_in_link(uid, sid, surface="bot")
+            if url:
+                await ctx.send(f"[**Connect {signal_name(sid)}**]({url}) — the link is valid for 15 minutes.")
+            else:
+                await ctx.send(f"{signal_name(sid)} needs a few steps. Connect it from the **SignalHub** tab.")
         elif cmd == "disconnect":
             sid = connections.parse_signal(arg or "?")
-            await connections.disconnect(uid, sid, surface="teams")
-            await ctx.send(f"⚪ {SIGNALS[sid].name} disconnected. Capture stopped and access revoked.")
+            await connections.disconnect(uid, sid, surface="bot")
+            await ctx.send(f"⚪ {signal_name(sid)} disconnected. Capture stopped and access revoked.")
         else:
             await ctx.send(f"I didn't get “{text}”.\n\n{HELP}")
     except AppError as e:
@@ -202,7 +199,6 @@ def attach_teams_bot(app: FastAPI):
 
     @teams.on_install_add
     async def _on_install(ctx) -> None:
-        await ctx.send("👋 Hi! I'm **SignalHub**. I bring your Slack, Teams, email, calendar, Siri and Android "
-                       "signals into one place.\n\n" + HELP)
+        await ctx.send(f"👋 Hi! I'm **SignalHub**. I bring {names()} into one place.\n\n{HELP}")
 
     return teams

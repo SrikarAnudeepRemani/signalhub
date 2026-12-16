@@ -1,4 +1,4 @@
-"""Generic OAuth 2.0 authorization-code flow (+PKCE) shared by Slack, Microsoft and Google.
+"""OAuth 2.0 authorization-code flow (+PKCE), the same for every provider.
 
 The `state` parameter is a short-lived HS256 JWT carrying only a nonce; the PKCE verifier and
 return URL stay server-side (routes/oauth:{nonce}) and are single-use.
@@ -9,14 +9,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-from dataclasses import dataclass
+from abc import abstractmethod
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 import jwt
 
+from app.connectors.base import Connector, ConnectResult
 from app.core.errors import AppError, ReauthRequired, TransientError
+from app.core.models import ConnectStart
 from app.core.util import utcnow
 from app.core.vault import SecretRecord
 
@@ -28,46 +31,29 @@ STATE_TTL = timedelta(minutes=15)
 
 @dataclass(frozen=True)
 class OAuthProvider:
-    name: str
+    """Addresses may contain settings, e.g. {settings.ms_oauth_tenant}."""
+
+    name: str  # also the last part of our redirect address: /oauth/callback/{name}
     authorize_url: str
     token_url: str
-    use_pkce: bool
+    client_id_setting: str  # names of the fields in core/config.py
+    client_secret_setting: str
+    use_pkce: bool = True
     scope_param: str = "scope"
     scope_sep: str = " "
+    extra: dict[str, str] = field(default_factory=dict)  # more parameters for the sign-in page
 
     def client_id(self, ctx: AppContext) -> str:
-        s = ctx.settings
-        return {"slack": s.slack_client_id, "microsoft": s.ms_client_id, "google": s.google_oauth_client_id}[self.name]
+        return getattr(ctx.settings, self.client_id_setting)
 
     def client_secret(self, ctx: AppContext) -> str:
-        s = ctx.settings
-        return {
-            "slack": s.slack_client_secret,
-            "microsoft": s.ms_client_secret,
-            "google": s.google_oauth_client_secret,
-        }[self.name]
+        return getattr(ctx.settings, self.client_secret_setting)
 
     def authorize(self, ctx: AppContext) -> str:
-        return self.authorize_url.format(tenant=ctx.settings.ms_oauth_tenant)
+        return self.authorize_url.format(settings=ctx.settings)
 
     def token(self, ctx: AppContext) -> str:
-        return self.token_url.format(tenant=ctx.settings.ms_oauth_tenant)
-
-
-SLACK = OAuthProvider(
-    "slack", "https://slack.com/oauth/v2/authorize", "https://slack.com/api/oauth.v2.access",
-    use_pkce=False, scope_param="user_scope", scope_sep=",",
-)
-MICROSOFT = OAuthProvider(
-    "microsoft",
-    "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize",
-    "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
-    use_pkce=True,
-)
-GOOGLE = OAuthProvider(
-    "google", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", use_pkce=True
-)
-PROVIDERS = {p.name: p for p in (SLACK, MICROSOFT, GOOGLE)}
+        return self.token_url.format(settings=ctx.settings)
 
 
 def redirect_uri(ctx: AppContext, provider: OAuthProvider) -> str:
@@ -86,7 +72,6 @@ async def start_oauth(
     signal: str,
     scopes: list[str],
     return_to: str | None,
-    extra: dict[str, str] | None = None,
 ) -> str:
     if not provider.client_id(ctx):
         raise AppError(503, "not_configured", f"{provider.name.title()} OAuth is not configured on the server yet")
@@ -108,7 +93,7 @@ async def start_oauth(
     if verifier:
         params["code_challenge"] = _pkce_challenge(verifier)
         params["code_challenge_method"] = "S256"
-    params.update(extra or {})
+    params.update(provider.extra)
     return f"{provider.authorize(ctx)}?{urlencode(params)}"
 
 
@@ -182,3 +167,29 @@ async def access_token(ctx: AppContext, provider: OAuthProvider, rec: SecretReco
         creds["refresh_token"] = refresh  # Google omits it on refresh
     await ctx.vault.save(rec)
     return creds["access_token"]
+
+
+class OAuthConnector(Connector):
+    """A signal the user connects in a sign-in window. It names its provider and scopes, and says who signed in."""
+
+    provider: OAuthProvider
+    scopes: list[str]
+
+    @abstractmethod
+    async def account(self, ctx: AppContext, rec: SecretRecord, tok: dict[str, Any]) -> str:
+        """A name for the connected account, such as its email address."""
+
+    def credentials(self, tok: dict[str, Any]) -> dict[str, Any]:
+        """What to keep of the provider's answer."""
+        return token_credentials(tok)
+
+    async def begin_connect(self, ctx, uid, return_to):
+        url = await start_oauth(
+            ctx, self.provider, uid=uid, signal=self.info.id, scopes=self.scopes, return_to=return_to
+        )
+        return ConnectResult(ConnectStart(signal=self.info.id, kind="oauth", auth_url=url))
+
+    async def complete_oauth(self, ctx, uid, code, verifier):
+        tok = await exchange_code(ctx, self.provider, code, verifier)
+        rec = SecretRecord(uid=uid, signal=self.info.id, credentials=self.credentials(tok))
+        return rec, await self.account(ctx, rec, tok)

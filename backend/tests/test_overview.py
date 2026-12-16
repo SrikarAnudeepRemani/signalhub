@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.api import teams_bot
-from app.core.models import Actor, Kind, make_item
+from app.connectors.registry import get_connector
+from app.core.models import Actor, Kind
 from app.core.services import overview as ov
 from app.core.services import pipeline
-from app.core.signals import SignalId
 from app.core.util import to_iso, utcnow
 from tests.conftest import auth
 from tests.helpers import items_for, seed_connection
@@ -24,20 +24,20 @@ def freeze(monkeypatch, now=NOW):
     monkeypatch.setattr(ov, "utcnow", lambda: now)
 
 
-async def add(ctx, signal: SignalId, kind: Kind, at: datetime, latency: int | None = None, n: int = 1):
+async def add(ctx, signal: str, kind: Kind, at: datetime, latency: int | None = None, n: int = 1):
     for i in range(n):
-        item = make_item(user_id="u1", signal=signal, kind=kind, external_id=f"{at.isoformat()}{i}", title="t",
-                         occurred_at=at, actor=Actor(name="A"))
+        item = get_connector(signal).item("u1", kind=kind, external_id=f"{at.isoformat()}{i}", title="t",
+                                          occurred_at=at, actor=Actor(name="A"))
         doc = item.to_doc() | {"latencyMs": latency}
         await ctx.store.save_item("u1", item.id, doc, mutable=False)
 
 
 async def test_days_follow_the_users_time_zone(ctx, monkeypatch):
     freeze(monkeypatch)
-    await add(ctx, SignalId.SLACK, Kind.MESSAGE, NOW - timedelta(minutes=5), latency=1300, n=2)
-    await add(ctx, SignalId.OUTLOOK_MAIL, Kind.EMAIL, NOW - timedelta(hours=1), latency=14000)
-    await add(ctx, SignalId.SIRI, Kind.VOICE_NOTE, datetime(2026, 12, 15, 5, 30, tzinfo=UTC))  # 11:30 PM the day before
-    await add(ctx, SignalId.SLACK, Kind.MESSAGE, NOW - timedelta(days=30))  # outside the week
+    await add(ctx, "slack", Kind.MESSAGE, NOW - timedelta(minutes=5), latency=1300, n=2)
+    await add(ctx, "outlook_mail", Kind.EMAIL, NOW - timedelta(hours=1), latency=14000)
+    await add(ctx, "siri", Kind.VOICE_NOTE, datetime(2026, 12, 15, 5, 30, tzinfo=UTC))  # 11:30 PM the day before
+    await add(ctx, "slack", Kind.MESSAGE, NOW - timedelta(days=30))  # outside the week
 
     o = await ov.overview("u1", "America/Chicago")
     assert o["timezone"] == "America/Chicago"
@@ -102,7 +102,7 @@ async def test_overview_endpoint_reports_problems(client, ctx):
 
 
 async def test_google_keeps_the_next_meetings(ctx, mock_http):
-    await seed_connection("u1", SignalId.GOOGLE_CALENDAR, cursor={"syncToken": "S1"})
+    await seed_connection("u1", "google_calendar", cursor={"syncToken": "S1"})
     start = utcnow() + timedelta(hours=2)
     timed = {"start": {"dateTime": start.astimezone(CHICAGO).isoformat()},
              "end": {"dateTime": (start + timedelta(hours=1)).astimezone(CHICAGO).isoformat()}}
@@ -127,7 +127,7 @@ async def test_google_keeps_the_next_meetings(ctx, mock_http):
 
 async def test_outlook_keeps_the_next_meetings(ctx, mock_http):
     delta = "https://graph.microsoft.com/v1.0/me/calendarView/delta?$deltatoken=A"
-    await seed_connection("u1", SignalId.OUTLOOK_CALENDAR, cursor={"deltaLink": delta})
+    await seed_connection("u1", "outlook_calendar", cursor={"deltaLink": delta})
     mock_http.get(delta).mock(return_value=httpx.Response(200, json={"value": [], "@odata.deltaLink": delta}))
     mock_http.get("https://graph.microsoft.com/v1.0/me/calendarView").mock(return_value=httpx.Response(200, json={"value": [
         {"id": "a", "subject": "Board call", "start": {"dateTime": "2026-12-16T14:00:00.0000000"},
@@ -144,7 +144,7 @@ async def test_outlook_keeps_the_next_meetings(ctx, mock_http):
 
 
 async def test_failed_meeting_list_does_not_stop_capture(ctx, mock_http):
-    await seed_connection("u1", SignalId.GOOGLE_CALENDAR, cursor={"syncToken": "S1"})
+    await seed_connection("u1", "google_calendar", cursor={"syncToken": "S1"})
 
     def respond(request):
         if "singleEvents" in request.url.params:

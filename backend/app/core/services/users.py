@@ -47,10 +47,7 @@ async def register(email: str, password: str, display_name: str | None = None) -
     except Exception:
         await ctx.store.release_user_slot()
         raise
-    user = User(
-        uid=uid, email=email, display_name=display_name, created_at=utcnow(),
-        retention_days=ctx.settings.item_retention_days,
-    )
+    user = User(uid=uid, email=email, display_name=display_name, created_at=utcnow())
     await ctx.store.put_user(uid, user.to_doc())
     await audit(uid, "register")
     return user
@@ -64,10 +61,7 @@ async def ensure_user(principal: Principal) -> dict:
         return doc
     if principal.via not in ("firebase", "dev"):
         raise AppError(404, "no_user", "User profile not found")
-    user = User(
-        uid=principal.uid, email=principal.email or "", created_at=utcnow(),
-        retention_days=ctx.settings.item_retention_days,
-    )
+    user = User(uid=principal.uid, email=principal.email or "", created_at=utcnow())
     await ctx.store.put_user(principal.uid, user.to_doc())
     return user.to_doc()
 
@@ -78,16 +72,14 @@ async def find_by_email(email: str) -> dict | None:
 
 async def delete_account(uid: str) -> None:
     from app.core.services.connections import disconnect
-    from app.core.signals import SIGNALS
 
     ctx = get_ctx()
-    for signal in SIGNALS:
-        conn = await ctx.store.get_connection(uid, signal)
-        if conn and conn.get("status") != "disconnected":
+    for conn in await ctx.store.list_connections(uid):
+        if conn.get("status") != "disconnected":
             try:
-                await disconnect(uid, signal, purge=True)
+                await disconnect(uid, conn["signal"], purge=True)
             except Exception:
-                log.exception("disconnect during account deletion failed", extra={"uid": uid, "signal": signal})
+                log.exception("disconnect during account deletion failed", extra={"uid": uid, "signal": conn["signal"]})
     for key, _ in await ctx.store.find_routes(uid):
         await ctx.store.delete_route(key)
     await ctx.store.delete_user(uid)

@@ -1,4 +1,4 @@
-"""OAuth redirect target for Slack / Microsoft / Google."""
+"""Where every provider sends the user back to after the sign-in window."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from urllib.parse import urlencode
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app.connectors.registry import signal_name
 from app.core.context import get_ctx
 from app.core.errors import AppError
 from app.core.services import connections
-from app.core.signals import SIGNALS, SignalId
 
 router = APIRouter(tags=["oauth"])
 log = logging.getLogger(__name__)
@@ -54,9 +54,8 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
     except Exception:
         log.exception("oauth callback failed")
         return _page("Connection failed", "Unexpected error - please try again.", ok=False)
-    name = SIGNALS[SignalId(st["signal"])].name
     target = _safe_return(st.get("returnTo"))
     if target:
         query = urlencode({"status": "connected", "signal": st["signal"]})
         return RedirectResponse(f"{target}{'&' if '?' in target else '?'}{query}")
-    return _page(f"{name} connected ✓", "Capture has started. New items will appear in your feed within seconds.", ok=True)
+    return _page(f"{signal_name(st['signal'])} connected ✓", "Capture has started. New items will appear in your feed within seconds.", ok=True)

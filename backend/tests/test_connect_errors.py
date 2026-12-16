@@ -7,7 +7,6 @@ from imap_tools import MailboxLoginError
 from app.connectors import apple_mail
 from app.core.errors import AppError
 from app.core.services import connections
-from app.core.signals import SignalId
 from app.core.util import provider_error
 from tests.conftest import auth
 
@@ -17,14 +16,14 @@ CAL = "https://www.googleapis.com/auth/calendar.readonly"
 async def _google_callback(client, ctx, mock_http, scope: str):
     mock_http.post("https://oauth2.googleapis.com/token").mock(return_value=httpx.Response(200, json={
         "access_token": "at", "refresh_token": "rt", "expires_in": 3600, "scope": scope}))
-    start = await connections.begin_connect("u1", SignalId.GOOGLE_CALENDAR)
+    start = await connections.begin_connect("u1", "google_calendar")
     return await client.get("/oauth/callback/google", params={"code": "c", "state": httpx.URL(start.auth_url).params["state"]})
 
 
 async def test_google_without_calendar_box_is_not_connected(client, ctx, mock_http):
     r = await _google_callback(client, ctx, mock_http, "openid https://www.googleapis.com/auth/userinfo.email")
     assert r.status_code == 400 and "tick" in r.text
-    st = await connections.get_status("u1", SignalId.GOOGLE_CALENDAR)
+    st = await connections.get_status("u1", "google_calendar")
     assert st["status"] == "disconnected" and "not allowed" in st["lastError"]
     assert await ctx.store.get_secret("u1", "google_calendar") is None
 
@@ -36,13 +35,13 @@ async def test_google_with_calendar_box_connects(client, ctx, mock_http):
         return_value=httpx.Response(200, json={"resourceId": "r1", "expiration": "1900000000000"}))
     r = await _google_callback(client, ctx, mock_http, f"openid {CAL}")
     assert r.status_code == 200
-    assert (await connections.get_status("u1", SignalId.GOOGLE_CALENDAR))["status"] == "connected"
+    assert (await connections.get_status("u1", "google_calendar"))["status"] == "connected"
 
 
 async def test_apple_mail_rejects_other_mailboxes_before_contacting_apple(ctx, monkeypatch):
     monkeypatch.setattr(apple_mail, "_imap_status", lambda creds: pytest.fail("must not send this login to Apple"))
     with pytest.raises(AppError) as e:
-        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": "me@corp.onmicrosoft.com", "appPassword": "x"})
+        await connections.complete_form("u1", "apple_mail", {"email": "me@corp.onmicrosoft.com", "appPassword": "x"})
     assert "@icloud.com" in e.value.message
 
 
@@ -62,7 +61,7 @@ async def test_mailbox_login_hints(ctx, monkeypatch, email, host, password, hint
     monkeypatch.setattr(apple_mail, "_is_public", lambda host: True)
     monkeypatch.setattr(apple_mail, "_imap_status", reject)
     with pytest.raises(AppError) as e:
-        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": email, "host": host, "appPassword": password})
+        await connections.complete_form("u1", "apple_mail", {"email": email, "host": host, "appPassword": password})
     assert hint in e.value.message
     assert " " not in seen["password"]
 
@@ -72,7 +71,7 @@ async def test_mailbox_host_must_be_public(ctx, monkeypatch, address):
     monkeypatch.setattr(apple_mail, "_imap_status", lambda creds: pytest.fail("must not connect to a private address"))
     monkeypatch.setattr(apple_mail.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (address, 993))])
     with pytest.raises(AppError) as e:
-        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": "me@corp.com", "host": "mail.corp.com", "appPassword": "x"})
+        await connections.complete_form("u1", "apple_mail", {"email": "me@corp.com", "host": "mail.corp.com", "appPassword": "x"})
     assert e.value.code == "bad_host"
 
 

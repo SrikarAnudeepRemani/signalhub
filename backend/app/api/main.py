@@ -10,17 +10,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import mcp_server
-from app.api.routes import account, ingest, oauth, signals, webhooks
+from app.api.routes import account, ingest, oauth, signals
 from app.api.teams_bot import attach_teams_bot
+from app.connectors.registry import SIGNALS, names, webhook_routers
 from app.core.config import get_settings
 from app.core.context import close_ctx, init_ctx
 from app.core.errors import AppError
 from app.core.logging import setup_logging
 
-DESCRIPTION = (
-    "SignalHub captures 8 enterprise & personal signals (Slack, Teams, Outlook Mail, Apple Mail, Siri, "
-    "Android, Google Calendar, Outlook Calendar) in near real time into one store."
-)
+DESCRIPTION = f"SignalHub captures {len(SIGNALS)} signals in near real time into one store: {names()}."
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -37,9 +35,9 @@ def create_api_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await init_ctx(settings)
-        teams = holder.get("teams")
-        if teams is not None:
-            await teams.initialize()  # registers POST /api/messages (Bot Framework JWT validation built in)
+        bot = holder.get("bot")
+        if bot is not None:
+            await bot.initialize()  # registers POST /api/messages (Bot Framework JWT validation built in)
         stop, scheduler = asyncio.Event(), None
         if settings.local_scheduler:  # local testing only; in the cloud Cloud Scheduler calls the worker
             from app.core.services.local_scheduler import run_local_scheduler
@@ -60,8 +58,10 @@ def create_api_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"], allow_credentials=False,
     )
     install_error_handlers(app)
-    for router in (account.router, signals.router, ingest.router, oauth.router, webhooks.router):
+    for router in (account.router, signals.router, ingest.router, oauth.router):
         app.include_router(router)
+    for router in webhook_routers():
+        app.include_router(router, include_in_schema=False)
     if settings.role == "all":  # local dev: api + worker in one process
         from app.worker.routes import router as worker_router
 
@@ -72,5 +72,5 @@ def create_api_app() -> FastAPI:
         return {"ok": True, "service": "api", "role": settings.role}
 
     mcp_server.mount(app)
-    holder["teams"] = attach_teams_bot(app)
+    holder["bot"] = attach_teams_bot(app)
     return app

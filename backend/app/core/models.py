@@ -1,13 +1,12 @@
 """Canonical data model. Stored in Firestore and returned by the API in camelCase."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.core.signals import SIGNALS, Category, Mode, SignalId
 from app.core.util import ensure_utc, sha1_hex, truncate, utcnow
 
 
@@ -17,6 +16,12 @@ class Model(BaseModel):
     def to_doc(self) -> dict[str, Any]:
         """Firestore document (camelCase keys, native datetimes)."""
         return self.model_dump(by_alias=True, mode="python")
+
+
+class Mode(StrEnum):
+    PUSH = "push"  # the provider calls our webhook (doorbell) -> we sync from a cursor
+    POLL = "poll"  # Cloud Scheduler triggers a cursor-based sync every minute
+    DEVICE = "device"  # the phone posts what it captured to /v1/ingest/device
 
 
 class Kind(StrEnum):
@@ -45,8 +50,8 @@ class Actor(Model):
 class CapturedItem(Model):
     id: str
     user_id: str
-    signal: SignalId
-    category: Category
+    signal: str
+    category: str
     kind: Kind
     title: str
     body: str = ""
@@ -58,13 +63,12 @@ class CapturedItem(Model):
     external_id: str
     source_url: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
-    expire_at: datetime | None = None  # Firestore TTL field
 
 
 class Connection(Model):
     user_id: str
-    signal: SignalId
-    category: Category
+    signal: str
+    category: str
     mode: Mode
     status: ConnectionStatus = ConnectionStatus.DISCONNECTED
     account_label: str | None = None
@@ -85,7 +89,6 @@ class User(Model):
     email: str
     display_name: str | None = None
     created_at: datetime
-    retention_days: int = 30
 
 
 class FormField(Model):
@@ -95,13 +98,12 @@ class FormField(Model):
     placeholder: str | None = None
     help: str | None = None
     required: bool = True
-    default: str | None = None
 
 
 class ConnectStart(Model):
     """What the client must do next to finish connecting a signal."""
 
-    signal: SignalId
+    signal: str
     kind: Literal["oauth", "form", "device", "done"]
     auth_url: str | None = None
     fields: list[FormField] | None = None
@@ -112,7 +114,8 @@ class ConnectStart(Model):
 def make_item(
     *,
     user_id: str,
-    signal: SignalId,
+    signal: str,
+    category: str,
     kind: Kind,
     external_id: str,
     title: str,
@@ -122,8 +125,8 @@ def make_item(
     source_url: str | None = None,
     metadata: dict[str, Any] | None = None,
     backfill: bool = False,
-    retention_days: int = 30,
 ) -> CapturedItem:
+    """Connectors call this through `Connector.item()`, which fills in the signal and its category."""
     now = utcnow()
     occurred = ensure_utc(occurred_at) if occurred_at else now
     latency = None if backfill else max(0, int((now - occurred).total_seconds() * 1000))
@@ -133,7 +136,7 @@ def make_item(
         id=f"{signal}_{sha1_hex(external_id)}",
         user_id=user_id,
         signal=signal,
-        category=SIGNALS[signal].category,
+        category=category,
         kind=kind,
         title=truncate(title or "(untitled)", 300),
         body=truncate(body, 2000),
@@ -145,5 +148,4 @@ def make_item(
         external_id=external_id,
         source_url=source_url,
         metadata=metadata or {},
-        expire_at=now + timedelta(days=retention_days),
     )

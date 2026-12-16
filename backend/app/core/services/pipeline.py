@@ -88,9 +88,11 @@ async def save_items(ctx: AppContext, uid: str, items: list[CapturedItem]) -> li
     if not items:
         return []
     unique = list({i.id: i for i in items}.values())
-    created = await asyncio.gather(
-        *(ctx.store.save_item(uid, i.id, i.to_doc(), mutable=i.kind in MUTABLE_KINDS) for i in unique)
-    )
+    keep = timedelta(days=ctx.settings.item_retention_days)  # Firestore deletes an item once `expireAt` has passed
+    created = await asyncio.gather(*(
+        ctx.store.save_item(uid, i.id, i.to_doc() | {"expireAt": i.captured_at + keep}, mutable=i.kind in MUTABLE_KINDS)
+        for i in unique
+    ))
     return [i for i, is_new in zip(unique, created, strict=True) if is_new]
 
 

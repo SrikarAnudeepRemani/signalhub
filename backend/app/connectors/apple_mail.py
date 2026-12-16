@@ -17,8 +17,8 @@ from typing import Any
 
 from app.connectors.base import Connector, ConnectResult
 from app.core.errors import AppError, ReauthRequired, TransientError
-from app.core.models import Actor, ConnectStart, FormField, Kind, make_item
-from app.core.signals import SignalId
+from app.core.models import Actor, ConnectStart, FormField, Kind, Mode
+from app.core.signals import Choice, Link, Setup, SignalInfo, Step
 from app.core.util import strip_html
 from app.core.vault import SecretRecord
 
@@ -30,6 +30,44 @@ PORT = 993  # IMAP over TLS, the only way SignalHub talks to a mailbox
 ICLOUD_DOMAINS = ("@icloud.com", "@me.com", "@mac.com")
 APP_PASSWORD = re.compile(r"[a-z]{4}(-?[a-z]{4}){3}")  # xxxx-xxxx-xxxx-xxxx (Apple), 16 letters (Google)
 MAX_FETCH = 25
+
+SETUP = Setup(
+    intro="Apple has no sign-in for mail, so SignalHub uses an app password. It can be removed at any time.",
+    question="Which mailbox do you use in Apple Mail?",
+    choices=[
+        Choice(
+            id="icloud", label="iCloud", values={"host": DEFAULT_HOST},
+            placeholders={"email": "you@icloud.com", "appPassword": "xxxx-xxxx-xxxx-xxxx"},
+            step=Step(
+                title="Create an app password",
+                text="Go to Sign-In and Security, then App-Specific Passwords, and add one called SignalHub. Apple shows it once.",
+                link=Link(label="Open Apple Account", url="https://account.apple.com/account/manage"),
+            ),
+        ),
+        Choice(
+            id="gmail", label="Gmail", values={"host": GMAIL_HOST},
+            placeholders={"email": "you@gmail.com", "appPassword": "xxxx xxxx xxxx xxxx"},
+            step=Step(
+                title="Create an app password",
+                text="Create one called SignalHub. Google offers this only when 2-Step Verification is on for your account.",
+                link=Link(label="Open Google app passwords", url="https://myaccount.google.com/apppasswords"),
+            ),
+        ),
+        Choice(
+            id="other", label="Other", placeholders={"email": "you@company.com", "appPassword": "App password"},
+            step=Step(
+                title="Create an app password",
+                text="Create an app password in your mail provider’s security settings. Your normal password may not work.",
+            ),
+        ),
+    ],
+    fields=[
+        FormField(name="email", label="Email address", type="email"),
+        FormField(name="appPassword", label="App password", type="password"),
+        FormField(name="host", label="IMAP server", placeholder="imap.company.com",
+                  help="Your mail provider lists it in its help pages."),
+    ],
+)
 
 
 @dataclass
@@ -107,26 +145,16 @@ def _imap_fetch_new(creds: dict[str, Any], uid_validity: int, last_uid: int) -> 
 
 
 class AppleMailConnector(Connector):
-    signal = SignalId.APPLE_MAIL
+    info = SignalInfo(
+        id="apple_mail", name="Apple Mail", category="email", provider="Apple", mode=Mode.POLL, connect="form",
+        description="New email in iCloud, Gmail or another inbox", aliases=("icloud",),
+    )
+
+    def setup(self, settings):
+        return SETUP
 
     async def begin_connect(self, ctx, uid, return_to):
-        return ConnectResult(
-            ConnectStart(
-                signal=self.signal, kind="form",
-                message="Apple has no Mail API, so SignalHub reads the mailbox behind Apple Mail over IMAP, with an "
-                "app password (never your normal password).",
-                fields=[
-                    FormField(name="email", label="Email address", type="email", placeholder="you@icloud.com"),
-                    FormField(
-                        name="appPassword", label="App password", type="password", placeholder="xxxx-xxxx-xxxx-xxxx",
-                        help="iCloud: account.apple.com → Sign-In and Security → App-Specific Passwords. "
-                        "Gmail: myaccount.google.com/apppasswords",
-                    ),
-                    FormField(name="host", label="IMAP server", required=False, default=DEFAULT_HOST,
-                              help="iCloud: imap.mail.me.com. Gmail: imap.gmail.com. Other mailboxes work too."),
-                ],
-            )
-        )
+        return ConnectResult(ConnectStart(signal=self.info.id, kind="form", message=SETUP.intro, fields=SETUP.fields))
 
     async def complete_form(self, ctx, uid, payload):
         email = (payload.get("email") or "").strip()
@@ -150,7 +178,7 @@ class AppleMailConnector(Connector):
                 raise AppError(400, "imap_login_failed", _login_hint(host, password)) from e
             log.warning("IMAP connection failed: %s", type(e).__name__)
             raise AppError(400, "imap_unreachable", "Could not reach that mail server. Check the IMAP server name.") from e
-        rec = SecretRecord(uid=uid, signal=self.signal.value, credentials=creds,
+        rec = SecretRecord(uid=uid, signal=self.info.id, credentials=creds,
                            cursor={"uidValidity": validity, "lastUid": uidnext - 1})
         return rec, email
 
@@ -177,8 +205,8 @@ class AppleMailConnector(Connector):
         return [self.to_item(rec.uid, validity, m) for m in mails]
 
     def to_item(self, uid: str, validity: int, m: FetchedMail, backfill: bool = False):
-        return make_item(
-            user_id=uid, signal=self.signal, kind=Kind.EMAIL, external_id=f"{validity}:{m.uid}",
+        return self.item(
+            uid, kind=Kind.EMAIL, external_id=f"{validity}:{m.uid}",
             title=m.subject, body=m.text, actor=Actor(name=m.from_name, address=m.from_addr),
             occurred_at=m.date if getattr(m.date, "year", 1900) > 1970 else None,
             # message:// opens the mail directly in Apple Mail on Mac / iPhone

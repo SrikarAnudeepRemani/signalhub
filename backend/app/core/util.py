@@ -4,6 +4,7 @@ import hashlib
 import html
 import json
 import re
+import secrets
 from datetime import UTC, datetime
 
 _FRACTION = re.compile(r"^(.*\.\d{6})\d+(.*)$")
@@ -46,6 +47,11 @@ def sha256_hex(value: str) -> str:
 
 def sha1_hex(value: str) -> str:
     return hashlib.sha1(value.encode()).hexdigest()  # noqa: S324 - used for ids, not security
+
+
+def same_secret(a: str | None, b: str | None) -> bool:
+    """Compare two secrets without revealing, by timing, how much of them matched."""
+    return bool(a) and bool(b) and secrets.compare_digest(a, b)
 
 
 def strip_html(value: str | None) -> str:
