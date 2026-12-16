@@ -19,8 +19,9 @@ SignalHub captures what is new in 8 apps and keeps it in one private feed. Peopl
 | | **Outlook Calendar** | A Graph notification starts a sync of what changed | live |
 
 Every item stores the time between the event and its capture, and the app shows it. The first measurements with real
-accounts: 1.3 s for a Slack message, 7 s and 14 s for two emails in Outlook. If a provider refuses live notifications,
-SignalHub checks that signal every minute instead and says so in the app.
+accounts: 1 to 3 s for Slack, Teams and both calendars, 7 s and 14 s for two emails in Outlook, and about a minute for
+Apple Mail. If a provider refuses live notifications, SignalHub checks that signal every minute instead and says so in
+the app.
 
 ## Architecture
 

@@ -21,9 +21,10 @@ In SignalHub, go to **Signals → Apple Siri → Connect** and copy the token (`
      - `device` (Text) = `iPhone`
 4. *(Optional)* Add **Speak Text** with "Captured".
 5. Say **"Hey Siri, Capture to SignalHub"**, then speak your note. It appears in the Feed in about 1 second.
+   On a Mac, you can also click **▶** on the shortcut in the Shortcuts app.
 
 ## 3. (Optional) Share it with other users
-Share → **Copy iCloud Link**. Set the token as an **Import Question** so each user pastes their own token. Put the link in `SIRI_SHORTCUT_URL` in `backend/.env` and redeploy; the app then shows an "Open Shortcut" button.
+Share → **Copy iCloud Link**. Set the token as an **Import Question** so each user pastes their own token. Put the link in `SIRI_SHORTCUT_URL` in `backend/.env` and redeploy; the app then shows a **Get the shortcut** button.
 
 ## Test without a phone
 ```bash

@@ -4,6 +4,7 @@
 - [ ] Reconnect **Google Calendar**: Testing-mode refresh tokens expire after 7 days.
 - [ ] Run `MIN_INSTANCES=1 PROJECT_ID=... ./infra/deploy.sh` so there are no cold starts during the demo.
 - [ ] Every signal shows **Connected** on the Signals page.
+- [ ] The mailbox connected as **Apple Mail** holds no private emails, because the Feed shows them.
 - [ ] The Teams app opens: the tab loads and the bot answers `status`.
 - [ ] Your personal MCP token is ready; MCP Inspector or Claude Code is configured.
 - [ ] **Record a backup video** of the full flow: QuickTime on the Mac + iPhone screen recording.
@@ -24,10 +25,10 @@
       |---|---|
       | Post in Slack `#demo` from the second account | In 1 to 2 s, with the capture time next to it (measured: 1.3 s) |
       | Send an email from the colleague to Outlook | Within 15 s (measured: 7 s and 14 s) |
-      | Create a Google Calendar event | Within about 15 s |
-      | Create an Outlook Calendar event | Within about 15 s |
-      | Colleague sends a Teams chat | Within about 15 s |
-      | Email the Apple Mail mailbox | Within a minute |
+      | Create a Google Calendar event | In a few seconds (measured: 1.6 s) |
+      | Create an Outlook Calendar event | In a few seconds (measured: 1.1 s) |
+      | Colleague sends a Teams chat | In a few seconds (measured: 2.8 s) |
+      | Email the Apple Mail mailbox | In about a minute (measured: 69 s) |
       | **"Hey Siri, Capture to SignalHub"** → "Follow up with Priya on pricing" | ~1 s |
       | **Call the Android phone from the iPhone** and hang up | The Android app shows "Missed call from …" within seconds |
 
