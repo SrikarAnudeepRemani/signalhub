@@ -17,6 +17,13 @@
             "value": "frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.office.com https://*.microsoft365.com https://*.cloud.microsoft"
           }
         ]
+      },
+      {
+        "source": "**/*.shortcut",
+        "headers": [
+          { "key": "Content-Type", "value": "application/octet-stream" },
+          { "key": "Content-Disposition", "value": "attachment" }
+        ]
       }
     ]
   }
