@@ -2,7 +2,7 @@
 
 | Stage | Where the API runs | What you need | What you can test |
 |---|---|---|---|
-| **A. Offline** | Your Mac, in-memory | Nothing (no accounts) | All backend logic: 26 automated tests + end-to-end smoke test + MCP |
+| **A. Offline** | Your Mac, in-memory | Nothing (no accounts) | All backend logic: the automated tests, an end-to-end check and MCP |
 | **B. Local + real services** | Your Mac, with real Firebase | GCP/Firebase project (+ optional Microsoft/Google/iCloud credentials) | The real app UI in your browser, live status and feed, Outlook Mail/Calendar, Teams chats, Google Calendar, Apple Mail, Siri, MCP |
 | **C. Cloud** | Cloud Run | Everything in [setup.md](setup.md) | All 8 signals with real push webhooks, iPhone app, Android APK, Teams tab and bot, Slack |
 
@@ -16,12 +16,12 @@ Why some signals can only be tested in the cloud:
 ```bash
 cd backend
 uv sync
-uv run pytest -q                                        # expect: 26 passed
+uv run pytest -q                                        # expect: all passed
 LOCAL_MODE=1 ROLE=all uv run uvicorn app.main:app --port 8000
 ```
 In a second terminal:
 ```bash
-API=http://localhost:8000 ./scripts/smoke.sh             # expect: 11 passed, 0 failed
+API=http://localhost:8000 ./scripts/smoke.sh             # expect: 0 failed
 ```
 Optional: open `http://localhost:8000/docs` to see the API, and try the MCP endpoint (Glean's way in):
 1. Create a personal API token:
@@ -77,9 +77,9 @@ cd mobile && npx expo start --web            # opens http://localhost:8081
 | Outlook Calendar | Connect, then create an event | Appears within about 60 s |
 | Teams chat | Connect, then have the *colleague* send you a Teams chat | Appears within about 60 s |
 | Google Calendar | Connect, then create an event | Appears within about 60 s |
-| Apple Mail | Connect with your iCloud email + app-specific password. Email your iCloud address | Appears within about 60 s |
+| Apple Mail | Connect an iCloud, Gmail or other mailbox with an app password. Send it an email | Appears within about 60 s |
 | Disconnect | Disconnect any signal | Status flips live; new items stop |
-| MCP | Settings → Create MCP token, then MCP Inspector at `http://localhost:8000/mcp` | Tools list your real items |
+| MCP | Settings → Create a key, then MCP Inspector at `http://localhost:8000/mcp` | Tools list your real items |
 
 The smoke test also works in Stage B. Use `FIREBASE_API_KEY` = your Firebase web API key:
 ```bash
@@ -89,11 +89,11 @@ API=http://localhost:8000 FIREBASE_API_KEY=<web api key> ./scripts/smoke.sh
 Before moving on to Stage C, delete `mobile/.env.local`. Signals connected locally stay in polling mode, so reconnect them from the deployed app to switch them to push.
 
 ## Stage C: cloud (the real thing)
-Follow [setup.md §7–10](setup.md): `push-secrets.sh` → `deploy.sh` → `wire.sh` → Firebase Hosting → Teams package → Expo Go / Android APK. Then:
+Follow [setup.md §7–10](setup.md): `push-secrets.sh` → `deploy.sh` → `wire.sh` → website → Teams package → Android app. Then:
 ```bash
 API=<cloud API url> ./scripts/smoke.sh       # expect 13 passed, 0 failed (reads the web key from mobile/.env)
 ```
-Then walk through [demo-script.md](demo-script.md), which covers all 8 signals with real push, the iPhone, the Android phone, Teams and MCP.
+Then walk through [demo-script.md](demo-script.md), which covers every signal, both phones, Teams and MCP.
 
 ## Troubleshooting
 | Symptom | Fix |

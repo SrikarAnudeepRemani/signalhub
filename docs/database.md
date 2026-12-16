@@ -15,7 +15,7 @@ These weak spots don't matter here. All data belongs to one user, so there are n
 ## Collections
 ```mermaid
 erDiagram
-  USERS ||--o{ CONNECTIONS : "has (max 8)"
+  USERS ||--o{ CONNECTIONS : "one per signal"
   USERS ||--o{ ITEMS : captures
   CONNECTIONS ||--|| SECRETS : "credentials + cursor"
   CONNECTIONS ||--o{ ROUTES : "webhook ids / device tokens"
@@ -28,10 +28,9 @@ erDiagram
     string email
     string displayName
     timestamp createdAt
-    int retentionDays
   }
   CONNECTIONS {
-    string signal PK "slack | teams | outlook_mail | apple_mail | siri | android | google_calendar | outlook_calendar"
+    string signal PK "id from GET /v1/catalog, e.g. slack"
     string userId
     string category "messaging | email | voice | calendar"
     string mode "push | poll | device"
@@ -44,6 +43,7 @@ erDiagram
     timestamp subscriptionExpiresAt
     string lastError
     string notice
+    list upcoming "calendars: the next meetings"
   }
   ITEMS {
     string id PK "signal_sha1(externalId)"
@@ -51,15 +51,15 @@ erDiagram
     string category
     string kind "message | email | event | voice_note | call"
     string title
-    string body "snippet <= 2 KB"
+    string body "first 2,000 characters"
     map actor "name, address"
     timestamp occurredAt
     timestamp capturedAt
     int latencyMs
     bool backfill
     string sourceUrl
-    map metadata
-    timestamp expireAt "TTL"
+    map metadata "conversation | start, end, joinUrl | direction, durationSeconds"
+    timestamp expireAt "deleted after this"
   }
   SECRETS {
     string id PK "uid_signal"
@@ -78,13 +78,13 @@ erDiagram
 | Path | Written by | Client access | Purpose |
 |---|---|---|---|
 | `users/{uid}` | API (register) | owner reads | Profile and settings |
-| `users/{uid}/connections/{signal}` | API + worker | owner reads, **live** | Status board (8 fixed doc IDs) |
-| `users/{uid}/items/{itemId}` | worker | owner reads, **live** | Captured items; `expireAt` TTL = 30 days |
+| `users/{uid}/connections/{signal}` | API + worker | owner reads, **live** | Status of each signal. The document id is the signal id |
+| `users/{uid}/items/{itemId}` | worker | owner reads, **live** | Captured items. Firestore deletes them after `expireAt` |
 | `secrets/{uid}_{signal}` | API + worker | **none** | KMS ciphertext + sync cursor + subscription |
 | `routes/{key}` | API + worker | **none** | O(1) lookups: webhook → user, token hash → user, OAuth state |
 | `teams_refs/{uid}` | API (bot) | **none** | Conversation reference for proactive messages |
 | `audit/{autoId}` | API + worker | **none** | Connect / disconnect / delete trail |
-| `meta/stats` | API (transaction) | **none** | `userCount` → **100-user cap** |
+| `meta/stats` | API (transaction) | **none** | `userCount`, for the limit in `MAX_USERS` (100) |
 
 ## Example documents
 ```jsonc
@@ -115,12 +115,13 @@ erDiagram
 - Everything else is server-only.
 
 ## Retention and deletion
-- A Firestore **TTL policy** on `items.expireAt` deletes items automatically after 30 days.
+- The server writes `expireAt` = capture time + `ITEM_RETENTION_DAYS` (30). A Firestore **TTL policy** deletes the item after that.
 - **Disconnect with purge** deletes that signal's items.
-- **Delete account** removes everything: connections, items, secrets, routes, Teams refs, the Firebase user, and the user's slot in the 100-user count.
+- **Delete account** removes everything: connections, items, secrets, routes, Teams refs, the Firebase user, and the user's place in the user count.
 
-## Write volume and cost (100 users)
-- **Estimate:** about 200 items per user per day = 20k item writes per day, plus throttled stats writes.
-- **Free tier:** 20k writes per day.
-- **Above it:** about $0.18 per 100k writes, which works out to **< $1/month**.
-- **Live listeners:** each change is one read per open client. That is well within the 50k free reads per day.
+## Writes and cost (100 users)
+- **Items:** about 200 per user per day, so 20,000 a day.
+- **Free tier:** 20,000 writes and 50,000 reads a day. Above that, a million writes cost about $1 to $2.
+- **Idle checks write nothing** except the time of the next check.
+- **Live updates:** each change is one read for each open app.
+- The whole system costs about $13 a month at this size. See [architecture.md](architecture.md#cost).

@@ -5,7 +5,7 @@
 #   Cloud Run:                     API=<url> ./scripts/smoke.sh      (Firebase web key read from mobile/.env)
 #   Local server + real Firebase:  FIREBASE_API_KEY=<web api key> ./scripts/smoke.sh
 #
-# Flow: register a throwaway user -> sign in -> 8 signals listed -> connect Siri -> ingest a voice note
+# Flow: register a throwaway user -> sign in -> every signal listed -> connect Siri -> ingest a voice note
 # -> read it back (feed, search, MCP) -> disconnect with purge -> device token revoked -> delete the account.
 set -uo pipefail
 API="${API:-http://localhost:8000}"; API="${API%/}"
@@ -47,8 +47,11 @@ else
   USER_TOKEN="dev:$UID_"  # only accepted by LOCAL_MODE servers
 fi
 
-[ "$(call GET /v1/signals "$USER_TOKEN")" = "200" ] && [ "$(pick "len(d['signals'])" "$TMP/r.json")" = "8" ] \
-  && ok "status board lists 8 signals" || ko "signals: $(cat "$TMP/r.json")"
+call GET /v1/catalog "" >/dev/null
+EXPECTED=$(pick "len(d['signals'])" "$TMP/r.json")
+[ "$(call GET /v1/signals "$USER_TOKEN")" = "200" ] && [ -n "$EXPECTED" ] \
+  && [ "$(pick "len(d['signals'])" "$TMP/r.json")" = "$EXPECTED" ] \
+  && ok "status board lists all $EXPECTED signals of the catalog" || ko "signals: $(head -c 300 "$TMP/r.json")"
 
 call POST /v1/connections/siri/connect "$USER_TOKEN" '{}' >/dev/null
 DEV_TOKEN=$(pick "d['device']['token']" "$TMP/r.json")

@@ -1,164 +1,154 @@
 # SignalHub
 
-**All your work and personal signals in one place, captured in near real time.**
+**Every message, email, call and meeting in one place, seconds after it happens.**
 
-SignalHub captures information from **8 signals** into one central database. You can view it in three places:
-- the **SignalHub mobile app** (iOS, Android);
-- **Microsoft Teams** (a personal tab and a bot);
+SignalHub captures what is new in 8 apps and keeps it in one private feed. People use it in three places:
+- the **SignalHub app** on Android, on iPhone (from the Home Screen) and on the web;
+- **Microsoft Teams**, as a tab and a bot;
 - **Glean** and other AI assistants, through an MCP server.
 
-| Category | Signals | How it is captured | Latency |
+| Group | Signal | How it is captured | Speed |
 |---|---|---|---|
-| Messaging | **Slack** | Events API (events delivered on behalf of users) | ~1–3 s |
-| | **Microsoft Teams** | Microsoft Graph: chats polled every 60 s | ≤ 60 s |
-| Email | **Outlook Mail** | Graph change notifications that trigger a delta sync | ~2–5 s |
-| | **Apple Mail** | iCloud IMAP with an app-specific password, polled every 60 s | ≤ 60 s |
-| Phone / Voice | **Apple Siri** | "Hey Siri, Capture to SignalHub": an Apple Shortcut sends a POST to the API | ~1–2 s |
-| | **Google Android** | Companion app: a call-log observer plus on-device speech-to-text | ~1–3 s |
-| Calendar | **Google Calendar** | `events.watch` push channel that triggers a `syncToken` sync | ~2–10 s |
-| | **Outlook Calendar** | Graph change notifications that trigger a delta sync | ~2–5 s |
+| Messages | **Slack** | Slack sends each message as an event | live |
+| | **Microsoft Teams** | One Microsoft Graph subscription for all chats of the user | live |
+| Email | **Outlook Mail** | A Graph notification starts a sync of what changed | live |
+| | **Apple Mail** | The mailbox behind it (iCloud, Gmail or another) over IMAP | every minute |
+| Calls and notes | **Apple Siri** | "Hey Siri, Capture to SignalHub" runs a shortcut that sends the note | live |
+| | **Google Android** | The app on the phone sees each call in the call log, and writes down spoken notes | live |
+| Calendar | **Google Calendar** | A Google notification starts a sync of what changed | live |
+| | **Outlook Calendar** | A Graph notification starts a sync of what changed | live |
 
-Every captured item stores `latencyMs = capturedAt − occurredAt`, and the app shows it on each item. This proves "near real time" with numbers.
-
----
+Every item stores the time between the event and its capture, and the app shows it. If a provider refuses live
+notifications, SignalHub checks that signal every minute instead and says so in the app.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph S["8 signals"]
-    SL[Slack]
-    OM[Outlook Mail]
-    OC[Outlook Calendar]
-    GC[Google Calendar]
-    TM[Teams chats]
-    AM[Apple Mail · iCloud]
-    SI[Siri Shortcut]
-    AN[Android app]
+  subgraph S["Signals"]
+    PUSH["Slack · Teams · Outlook Mail<br/>Outlook Calendar · Google Calendar"]
+    AM["Apple Mail<br/>(IMAP mailbox)"]
+    DEV["Siri shortcut · Android app"]
   end
-  subgraph G["Google Cloud · serverless"]
-    API["Cloud Run · api (public)<br/>FastAPI: REST · webhooks · OAuth<br/>device ingest · Teams bot · MCP"]
-    PS[("Pub/Sub<br/>signal-events + dead-letter")]
-    WK["Cloud Run · worker (private)<br/>connectors → normalize → idempotent save"]
-    SC["Cloud Scheduler<br/>poll 1 min · renew 15 min"]
+  subgraph G["Google Cloud, serverless"]
+    API["Cloud Run · api (public)<br/>REST · webhooks · sign-in<br/>Teams bot · MCP"]
+    PS[("Pub/Sub<br/>+ dead-letter topic")]
+    WK["Cloud Run · worker (private)<br/>connectors, idempotent save"]
+    SC["Cloud Scheduler<br/>check 1 min · renew 15 min"]
     FS[("Firestore")]
     KMS["Cloud KMS"]
   end
-  subgraph U["Access surfaces"]
-    APP["Expo app<br/>iOS · Android"]
-    TAB["Teams tab<br/>(same Expo code, web build)"]
-    BOT[Teams bot]
-    MCP["Glean · Claude · Copilot<br/>(MCP)"]
+  subgraph U["Where people use it"]
+    APP["App: Android · iPhone · web"]
+    TAB["Teams tab<br/>(the same web app)"]
+    BOT["Teams bot"]
+    MCP["Glean · Claude · Copilot"]
   end
-  SL & OM & OC & GC -- webhooks --> API
-  SI & AN -- POST /v1/ingest/device --> API
-  API -- publish --> PS -- "push (OIDC)" --> WK
-  SC -- OIDC --> WK
-  WK -- "delta / poll / IMAP" --> TM & AM & OM & OC & GC
+  PUSH -- "notification" --> API
+  DEV -- "item + device key" --> API
+  API -- publish --> PS -- push --> WK
+  SC --> WK
+  WK -- "what is new?" --> PUSH & AM
   WK --> FS
-  WK -.decrypt.-> KMS
-  FS -- live listeners --> APP & TAB
-  APP & TAB -- REST --> API
-  BOT -- /api/messages --> API
-  MCP -- /mcp --> API
+  WK -. "decrypt sign-in keys" .-> KMS
+  FS -- "live updates" --> APP & TAB
+  APP & TAB -- "REST, signal list" --> API
+  BOT & MCP --> API
 ```
 
-**The pattern: the webhook is a doorbell, the sync does the delivery.**
-- A provider notification only *triggers* a sync from a saved position (Graph `deltaLink`, Google `syncToken`, IMAP UID or a timestamp).
-- Push and scheduled polling share the same code. A missed webhook never loses data.
-- Item IDs are derived from the source ID, so a repeated delivery never creates a duplicate.
+**A notification is only a doorbell.** It starts a sync from a saved position, and scheduled checks use the same
+sync. So a lost notification loses nothing, and a repeated one stores nothing twice. Slack and the devices are the
+exception: they send the item itself, and Slack sends it again when it gets no answer.
 
-More detail: [docs/architecture.md](docs/architecture.md) · [docs/database.md](docs/database.md) · [docs/decisions.md](docs/decisions.md)
+More: [architecture](docs/architecture.md) · [database](docs/database.md) · [decisions](docs/decisions.md)
 
-## Phase 1: mobile app
-- **Register and log in.** Firebase Auth, with registration capped at **100 users** through the API.
-- **Signals board.** All 8 signals with live status, account, item count, last event, average latency, and connect, disconnect and sync-now buttons.
-- **Live feed.** Every captured item, newest first, filtered by category, with a link back to the source.
-- **Connecting:**
-  - OAuth signals (Slack, Teams, Outlook ×2, Google Calendar) open a system browser sign-in.
-  - Apple Mail uses a form for the iCloud app-specific password.
-  - Siri gets a device token plus a Shortcut.
-  - Android asks for permissions, then captures automatically.
+## Phase 1: the app
+- **Accounts.** Sign-up and login, with a limit of 100 users.
+- **Overview.** Today's numbers, activity over 24 hours or 7 days, the next meetings, and the health of every signal.
+- **Feed.** Everything captured, newest first, with filters, search and a link to the original.
+- **Signals.** Connect and disconnect each one. Five use the provider's sign-in page, Apple Mail uses an app
+  password, Siri uses a personal key, and Android asks for permission on the phone.
+- **Light and dark theme**, on phone, tablet and computer.
 
-## Phase 2: the same features inside Microsoft Teams and Glean
-- **Teams personal tab.** It is the **same Expo code** built for web (`expo export -p web`) and hosted on Firebase Hosting. Only the platform layer changes: Teams sign-in pop-ups instead of an in-app browser. Teams users never need the mobile app.
-- **Teams bot.** Built with the Teams SDK for Python and mounted in the same FastAPI app. Commands: `status`, `recent [signal]`, `search <words>`, `connect <signal>` (replies with a sign-in link) and `disconnect <signal>`. It also posts proactive "new item captured" cards.
-- **Glean.** A **remote MCP server** at `/mcp` exposes `list_signals`, `get_signal_status`, `connect_signal`, `disconnect_signal`, `get_recent_items` and `search_items`. Glean admins add remote MCP servers as **Actions**. A Glean Indexing API publisher (`glean/index_items.py`) makes captured items searchable in Glean, each one visible only to its owner. The same MCP server also works in Claude, Microsoft Copilot Studio and ChatGPT.
-  - Glean has no self-serve tenant, so the MCP server is demonstrated live in MCP Inspector and Claude Code. The exact Glean admin steps are in [glean/README.md](glean/README.md).
+## Phase 2: the same features in Teams and Glean
+- **Teams tab.** The same code as the app, built for the web. Nobody has to install the mobile app.
+- **Teams bot.** `today`, `status`, `recent`, `search`, `connect`, `disconnect`, and `notify on` for a message when
+  something new arrives.
+- **Glean.** A remote MCP server at `/mcp` with 7 tools: list, check, connect and disconnect signals, the overview,
+  recent items and search. `glean/index_items.py` can also add items to Glean's own search, visible only to their owner.
+  Glean has no free account, so the demo shows the same server in Claude Code and MCP Inspector.
+  See [glean/README.md](glean/README.md).
 
-## Tech stack (and why)
-| Layer | Choice | Why |
+## One file per signal
+A connector declares everything about its signal: name, group, sign-in, connect page, webhook and how to read its
+items. All screens, the bot and the assistants read that one list. Adding a signal takes one new file, one line in
+the registry and a logo, and [a test](backend/tests/test_new_signal.py) proves it with a made-up ninth signal.
+See [docs/adding-a-signal.md](docs/adding-a-signal.md).
+
+| Written once | Used by |
+|---|---|
+| `app/core/services` | REST, webhooks, scheduled jobs, the Teams bot and the MCP server |
+| The app's screens | Android, iPhone, web and the Teams tab |
+| Sign-in with token refresh | Slack, Microsoft and Google |
+| Subscribe, renew, or fall back to checking | every signal with notifications |
+| Connect pages (form, key, phone) | every signal that needs more than a sign-in window |
+
+## Technology
+| Part | Choice | Why |
 |---|---|---|
-| Compute | Cloud Run: `api` + `worker` from **one image** | Scales to zero, gives HTTPS webhook endpoints out of the box, free tier, no servers to run |
-| Events | Pub/Sub (+ dead-letter topic) | Webhooks are acknowledged in under 100 ms, with retries and a place for failed messages |
-| Database | **Firestore** | About $0 at 100 users, live listeners for a real-time UI, per-user security rules, automatic expiry |
-| Backend | Python 3.12 + FastAPI + Pydantic | Async; official SDKs exist for Teams (Teams SDK, GA), MCP, Slack and Google |
-| App | Expo SDK 58 (React Native + TypeScript) | One codebase for iOS, Android **and** the web build that becomes the Teams tab |
-| Security | Cloud KMS, Secret Manager, OIDC, Firebase Auth | Tokens are encrypted, the worker is private, deploys need no keys |
+| Servers | Cloud Run, two services from one image | No cost when idle, HTTPS included, nothing to maintain |
+| Events | Pub/Sub | Webhooks answer at once. Failed work is tried again, then kept for inspection |
+| Database | Firestore | Live updates in the app, access rules per user, automatic deletion of old items |
+| Backend | Python 3.12, FastAPI | Official libraries for Teams, MCP, Slack and Google Cloud |
+| App | Expo SDK 58, React Native, TypeScript | One codebase for the phone, the web and the Teams tab |
+| Security | Cloud KMS, Secret Manager, Firebase Auth | Sign-in keys are encrypted, and there are no key files |
 
-Each decision, with the alternatives considered: [docs/decisions.md](docs/decisions.md).
-Estimated cost: **≈ $1–5 per month** for 100 users.
+**Cost:** about $13 a month for 100 users with every signal connected, calculated from list prices. The largest part
+is checking 100 Apple mailboxes every minute. A small team stays within or near the free tier.
 
-## Code reuse
-- **Backend.** REST, webhooks, scheduled jobs, the Teams bot and the MCP server all call the **same `app/core/services`**, in one codebase and one image.
-- **Frontend.** One Expo codebase serves iOS, Android and the Teams tab, with platform files (`*.web.ts`, `*.android.tsx`).
-- **Connectors.** One `Connector` base class covers all 8 signals. The 3 Microsoft signals share one Graph client, one OAuth app, one webhook and one renewal job.
-- **Phase 2 added no new capture code.** It is only the tab build, the bot adapter and the MCP adapter.
-
-## Repository layout
-```
-backend/   FastAPI service (api + worker), connectors, tests         -> Cloud Run
-mobile/    Expo app (iOS, Android, Web = Teams tab) + Android call-log native module
-infra/     bootstrap.sh · push-secrets.sh · deploy.sh · wire.sh · Firestore rules & indexes
-teams/     Teams app manifest template + build.sh (zip for upload)
-glean/     Glean setup guide, datasource definition, Indexing API publisher
-docs/      architecture, database, decisions (ADRs), AI-native development, demo script, setup
-```
-
-## Quick start
-**Run locally, no cloud needed.** This uses an in-memory store and processes events in-process.
+## Try it
+No cloud account needed: this keeps everything in memory.
 ```bash
-cd backend && uv sync && uv run pytest -q          # 26 tests, all green
+cd backend && uv sync && uv run pytest -q
 LOCAL_MODE=1 ROLE=all uv run uvicorn app.main:app --port 8000
-API=http://localhost:8000 ./scripts/smoke.sh       # end-to-end check: 11/11
+API=http://localhost:8000 ./scripts/smoke.sh      # in a second terminal, from the repository root
 ```
-**Local with the real app and real providers:** see [docs/local-testing.md](docs/local-testing.md). It runs the API on your Mac against real Firebase, and the app in your browser.
-**Deploy to GCP.** The full runbook with every console step is in [docs/setup.md](docs/setup.md).
+With the real app and real accounts on your own computer: [docs/local-testing.md](docs/local-testing.md).
+
+To put it online, follow [docs/setup.md](docs/setup.md). In short:
 ```bash
-PROJECT_ID=my-proj ./infra/bootstrap.sh       # APIs, Firestore, KMS, Pub/Sub, service accounts, secrets
-cp backend/.env.example backend/.env           # fill in the Slack / Microsoft / Google / Teams app values
-PROJECT_ID=my-proj ./infra/push-secrets.sh    # secrets -> Secret Manager
-PROJECT_ID=my-proj ./infra/deploy.sh          # Cloud Build -> Cloud Run (api + worker)
-PROJECT_ID=my-proj ./infra/wire.sh            # Pub/Sub push + Cloud Scheduler -> worker
-cd mobile && npx expo export -p web && cd .. && npx firebase-tools deploy --only firestore,hosting --project my-proj
-./teams/build.sh                               # Teams app zip -> upload as a custom app
+export PROJECT_ID=my-project
+./infra/bootstrap.sh                              # services, database, keys, permissions
+cp backend/.env.example backend/.env              # fill in the keys of your Slack, Microsoft and Google apps
+./infra/push-secrets.sh && ./infra/deploy.sh && ./infra/wire.sh
+cd mobile && npx expo export -p web && cd ..
+uv run --project backend python infra/deploy_web.py
 ```
-**Mobile app.** Fill in `mobile/.env`, then:
-- run `npx expo start`, which opens the app in Expo Go on an iPhone;
-- run `npx eas-cli build -p android --profile preview` to get the Android APK with the call-log module.
+
+```
+backend/   API and worker, connectors, tests
+mobile/    the app (Android, iPhone, web, Teams tab)
+infra/     setup and deploy scripts, database rules and indexes, Android build
+teams/     Teams app package
+glean/     Glean setup and publisher
+docs/      architecture, database, decisions, adding a signal, setup, demo script
+```
 
 ## Security and privacy
-- **Scopes:** read-only, least privilege, consented per signal.
-- **Credentials:** OAuth tokens and IMAP passwords are **encrypted with Cloud KMS** in a server-only collection.
-- **Webhooks:** every one is verified (Slack HMAC with a replay window, Graph `clientState`, Google channel token).
-- **Service-to-service:** the worker accepts only OIDC-authenticated Pub/Sub and Scheduler calls.
-- **Firestore rules:** users can only read their own data.
-- **Device and API tokens:** stored as SHA-256 hashes and revocable.
-- **Data minimisation:** at most a 2 KB snippet per item, no attachments, a 30-day automatic expiry, and deleting an account purges everything.
+- SignalHub asks for read access only. It never sends, changes or deletes anything in the connected apps.
+- Sign-in keys are encrypted with Cloud KMS, in a collection that no client can read.
+- Every webhook is checked: Slack's signature, and a secret of our own for Microsoft and Google.
+- People can read only their own data. Database rules enforce it, not only the app.
+- Device and assistant keys are stored as hashes and can be removed at any time. A device key can only add items.
+- At most 2,000 characters of text per item, and no attachments. Items are deleted after 30 days (`ITEM_RETENTION_DAYS`).
+  Deleting an account deletes everything.
 
-## AI-native development
-This project was planned, researched, built, tested and reviewed with AI tools. Claude Code drove the plan, the API checks, the implementation and the tests. Every change was reviewed by AI and then by a person. See [docs/ai-native-development.md](docs/ai-native-development.md).
+## Limits
+- **Apple** has no interface for Siri history or Apple Mail. SignalHub uses a shortcut and the mailbox itself.
+- **Android** call-log access is restricted in the Play Store, so the app is installed from the website.
+- **Google sign-in** is in testing mode: only listed test users, and they sign in again after 7 days.
+- **Next:** single sign-on in Teams, instant capture for Apple Mail (IMAP IDLE), and a native Siri action.
 
-## Known limitations
-These are stated openly:
-- **Apple** offers no API for Siri history, call logs or Apple Mail. Capture therefore uses Siri Shortcuts and IMAP.
-- **Android** call-log access is restricted on the Play Store, so the MVP ships as a sideloaded APK.
-- **Teams chats** are polled every 60 s. Push for all of a user's chats is not documented for delegated permissions.
-- **Google OAuth** is in "Testing" mode: at most 100 test users, and refresh tokens expire after 7 days.
-
-Next steps:
-- Teams SSO, plus "OAuth User" sign-in for Glean.
-- An IMAP IDLE worker for Apple Mail.
-- A native Siri App Intent.
-- Glean indexing pushed live from the worker.
-- Keyless CD with Workload Identity Federation, and Terraform.
+## Built with AI
+Planned, researched, written and tested with Claude Code. How, and what it got wrong:
+[docs/ai-native-development.md](docs/ai-native-development.md).

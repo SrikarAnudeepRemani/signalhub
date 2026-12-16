@@ -71,13 +71,14 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
 
 ## ADR-005 · Connector plugin + "the webhook is a doorbell, the sync does the delivery"
 - **Decision:**
-  - One `Connector` base class with 8 implementations, looked up through a registry.
+  - One file per signal. The connector declares its name, group, sign-in, connect page and webhook, and a registry lists it.
+  - Shared parts exist once: sign-in, API client, "subscribe or check every minute", calendars, devices, Graph delta.
   - Push notifications only trigger `sync()` from a saved position (deltaLink, syncToken, UID or timestamp).
   - Item IDs are `signal + sha1(externalId)`.
 - **Why:**
   - Push and poll share one code path.
   - A missed or repeated webhook can neither lose data nor create duplicates.
-  - Adding a 9th signal means adding one class.
+  - Adding a signal means one new file, one line and a logo. A test adds a made-up ninth signal to prove it.
 - **Alternatives:** processing webhook payloads directly. That breaks when payloads are partial (Graph basic notifications, Google's data-less pings) and needs separate recovery logic.
 - **Consequences:**
   - Each connection has a mode: push, poll or device. If push setup fails, the connection switches to polling automatically.
@@ -102,29 +103,33 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
   - The call-log permission is restricted on the Play Store, so the MVP ships as a sideloaded APK.
   - A production build would need a Play policy exception or would drop call logs.
 
-## ADR-007 · Apple Mail = the iCloud mailbox over IMAP
+## ADR-007 · Apple Mail = the mailbox behind it, over IMAP
 - **Decision:**
-  - IMAP over TLS to `imap.mail.me.com` with an **app-specific password**, polled every 60 s with a UID cursor.
+  - IMAP over TLS with an **app password**, checked every minute from the last message number.
+  - The person chooses iCloud, Gmail or another mailbox.
   - The password is encrypted with KMS.
 - **Why:**
   - "Apple Mail" is only an email client. Apple has no Mail API, so we read the mailbox behind it.
-  - The same connector works for any IMAP account the user has added to Apple Mail.
+  - The same connector works for every mailbox a person can add to Apple Mail.
 - **Alternatives:**
   - Apple Mail rules running AppleScript on a Mac: needs a Mac that is always on.
   - IMAP IDLE on an always-on worker: seconds of latency, but a long-lived process. It is the planned upgrade.
 - **Consequences:** up to 60 s of latency for Apple Mail.
 
-## ADR-008 · Microsoft: one Entra app, Graph push + delta for Outlook, polling for Teams chats
+## ADR-008 · Microsoft: one Entra app and Graph notifications for Outlook and Teams
 - **Decision:**
-  - Outlook Mail and Outlook Calendar use Graph change notifications (with lifecycle events and a 15-min renewal job) that trigger delta queries.
-  - Teams chats are polled every 60 s with `/me/chats?$expand=lastMessagePreview`.
+  - Outlook Mail, Outlook Calendar and Teams chats use Graph change notifications, renewed by a job every 15 minutes.
+  - Outlook notifications trigger a delta query.
+  - Teams uses one subscription for all chats of the user (`/users/{id}/chats/getAllMessages`), with the delegated
+    permission `Chat.Read`. The notification triggers a read of the newest chats.
 - **Why:**
-  - Push for *all chats of a user* is not documented for delegated permissions, and polling is fully supported.
-  - Microsoft says the Teams APIs are no longer metered (since 25 Aug 2025).
+  - One app registration, one sign-in and one webhook serve three signals.
+  - The first version checked Teams every minute, because the documentation did not clearly allow this subscription for
+    a single person. A test with a real account showed that Microsoft accepts it, so the slow path became the fallback.
 - **Alternatives:**
-  - Application permission `Chat.Read.All` with tenant-wide subscriptions: needs admin consent and is over-broad for a per-user product.
-  - One subscription per chat: only manageable for a handful of chats.
-- **Consequences:** Teams has up to 60 s of latency. Upgrade to push when delegated support is confirmed.
+  - Application permission for the whole company: needs an administrator and reads far more than one person's chats.
+  - One subscription per chat: too many subscriptions, and new chats would be missed.
+- **Consequences:** if Microsoft refuses the subscription in some company, Teams is checked every minute and the app says so.
 
 ## ADR-009 · Phase 2 surfaces: Teams tab = Expo web build, Teams bot = Teams SDK, Glean = MCP + Indexing API
 - **Decision:**
@@ -153,7 +158,7 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
   - Hashed, revocable device and API tokens.
   - A signed, single-use OAuth `state` with PKCE.
   - Every webhook verified.
-  - A 30-day TTL.
+  - Items deleted after 30 days (a setting).
 - **Why:** enterprise-grade defaults at no extra cost.
 - **Alternatives:**
   - Secret Manager per user: about $0.06 per secret per month × 800 = $48/month.
@@ -166,3 +171,17 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
   - Cloud Build for images.
 - **Why:** the fastest path to a reproducible deploy within a 3-day build.
 - **Alternatives:** Terraform and keyless CD through Workload Identity Federation. Both are the next step.
+
+## ADR-012 · The signal list lives on the server, and the app reads it
+- **Decision:**
+  - `GET /v1/catalog` returns the signals, groups, connect pages and limits. It is public and contains nothing about users.
+  - The app ships with a copy generated by the same server code and refreshes it at the start.
+- **Why:**
+  - The list used to exist twice, in Python and in TypeScript, and three connect pages were each written for one signal.
+  - A new signal, a changed text or another limit now reaches every screen without a new version of the app.
+- **Alternatives:**
+  - Generate TypeScript at build time: one source, but installed apps stay behind.
+  - Load the list without a copy in the app: an empty first page on a slow network.
+- **Consequences:**
+  - A test fails when the copy is out of date, and another one when shared code names a signal.
+  - Logos stay in the app. A signal without one shows the icon of its group.
