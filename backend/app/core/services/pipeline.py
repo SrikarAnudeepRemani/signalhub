@@ -7,6 +7,7 @@ Permanent problems (revoked consent) mark the connection as `error` and the even
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from datetime import timedelta
 from typing import Any
@@ -22,6 +23,7 @@ from app.core.util import utcnow
 
 log = logging.getLogger(__name__)
 _EWMA_ALPHA = 0.3
+SYNC_STAMP_EVERY = timedelta(minutes=5)  # how fresh "last checked" is kept when nothing new arrives
 
 
 async def process_event(event: dict[str, Any]) -> None:
@@ -41,15 +43,18 @@ async def process_event(event: dict[str, Any]) -> None:
         return
 
     connector = get_connector(signal)
+    before = copy.deepcopy((rec.cursor, rec.subscription))
     try:
         if etype == "connected":
             items = await connector.on_connected(ctx, conn, rec)
         elif etype == "renew":
             await connector.renew(ctx, conn, rec, force=bool((event.get("payload") or {}).get("force")))
-            items = []
+            await ctx.vault.save_state(rec)
+            items = await connector.sync(ctx, conn, rec)  # catch anything that arrived between subscriptions
         else:
             items = await connector.handle(ctx, conn, rec, event)
-        await ctx.vault.save_state(rec)
+        if (rec.cursor, rec.subscription) != before:  # idle polls change nothing: skip the write
+            await ctx.vault.save_state(rec)
     except ReauthRequired as e:
         log.warning("reauth required", **log_extra(uid=uid, signal=signal, error=str(e)))
         await ctx.store.put_connection(uid, signal, {"status": "error", "lastError": f"Reconnect required: {e}"})
@@ -90,7 +95,11 @@ async def save_items(ctx: AppContext, uid: str, items: list[CapturedItem]) -> li
 
 
 async def update_stats(ctx: AppContext, doc: dict, uid: str, signal: str, new_items: list[CapturedItem]) -> None:
-    patch: dict[str, Any] = {"lastSyncAt": utcnow(), "lastError": None}
+    now = utcnow()
+    last = doc.get("lastSyncAt")
+    if not new_items and not doc.get("lastError") and last and now - last < SYNC_STAMP_EVERY:
+        return  # nothing new and recently stamped: skip the write (idle polls are most of the traffic)
+    patch: dict[str, Any] = {"lastSyncAt": now, "lastError": None}
     if new_items:
         patch["itemCount"] = int(doc.get("itemCount") or 0) + len(new_items)
         patch["lastEventAt"] = max(i.occurred_at for i in new_items)

@@ -53,7 +53,7 @@ SIGNALS: dict[SignalId, SignalInfo] = {
         ),
         SignalInfo(
             id=SignalId.TEAMS, name="Microsoft Teams", category=Category.MESSAGING, provider="Microsoft",
-            default_mode=Mode.POLL, connect_kind="oauth",
+            default_mode=Mode.PUSH, connect_kind="oauth",
             description="Messages from your 1:1, group and meeting chats (Microsoft Graph).",
         ),
         SignalInfo(

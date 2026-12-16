@@ -1,6 +1,7 @@
 """Microsoft Teams bot (Teams SDK for Python) mounted on the same FastAPI app at /api/messages.
 
-Commands: help · status · recent [signal] · search <text> · connect <signal> · disconnect <signal>
+Commands: help · today · status · recent [signal] · search <text> · connect <signal> · disconnect <signal> ·
+notify on|off
 The bot resolves the Teams user to a SignalHub account by email (register with your work email).
 """
 
@@ -8,7 +9,9 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 
@@ -16,8 +19,9 @@ from app.core.config import get_settings
 from app.core.context import get_ctx
 from app.core.errors import AppError
 from app.core.services import connections, items, users
+from app.core.services.overview import overview
 from app.core.signals import SIGNALS
-from app.core.util import utcnow
+from app.core.util import parse_iso, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -25,11 +29,13 @@ ICONS = {"messaging": "💬", "email": "✉️", "voice": "🎙️", "calendar":
 STATUS_ICONS = {"connected": "✅", "pending": "⏳", "error": "⚠️", "disconnected": "⚪"}
 HELP = (
     "**SignalHub commands**\n\n"
+    "- `today` — summary of the day and your next meetings\n"
     "- `status` — connection status of your 8 signals\n"
     "- `recent [signal]` — latest captured items (e.g. `recent slack`)\n"
     "- `search <words>` — search everything captured\n"
     "- `connect <signal>` — get a sign-in link (slack, teams, outlook_mail, outlook_calendar, google_calendar)\n"
-    "- `disconnect <signal>` — stop capture and revoke access\n\n"
+    "- `disconnect <signal>` — stop capture and revoke access\n"
+    "- `notify on` / `notify off` — tell me here when something is captured\n\n"
     "Open the **SignalHub** tab for the full dashboard."
 )
 _AT = re.compile(r"<at>.*?</at>", re.I)
@@ -79,6 +85,31 @@ def render_items(rows: list[dict], title: str) -> str:
     return "\n".join(lines)
 
 
+def render_today(o: dict[str, Any]) -> str:
+    zone = UTC if o["timezone"] == "UTC" else ZoneInfo(o["timezone"])
+    lines = [f"**Today** — {o['summary']}"]
+    if o["upcoming"]:
+        lines += ["", "**Next meetings**", ""]
+    for m in o["upcoming"][:5]:
+        if m["allDay"]:
+            when = f"{date.fromisoformat(m['start']):%a %d %b}, all day"
+        else:
+            when = parse_iso(m["start"]).astimezone(zone).strftime("%a %d %b, %I:%M %p")
+        join = f" — [Join]({m['joinUrl']})" if m.get("joinUrl") else ""
+        lines.append(f"- **{m['title']}** · {when}{' UTC' if zone is UTC and not m['allDay'] else ''}{join}")
+    for a in o["attention"]:
+        lines += ["", f"⚠️ **{a['name']}**: {a['reason']}"]
+    return "\n".join(lines)
+
+
+def _time_zone(activity) -> str | None:
+    """Teams sends the user's time zone in a clientInfo entity."""
+    for e in getattr(activity, "entities", None) or []:
+        if getattr(e, "timezone", None):
+            return e.timezone
+    return None
+
+
 async def _resolve_user(ctx) -> tuple[str | None, str | None]:
     frm = ctx.activity.from_
     email = (getattr(frm, "email", None) or "").lower() or None
@@ -103,15 +134,23 @@ async def handle_message(ctx) -> None:
             "Open the **SignalHub** tab and register with this work email, then say `status`."
         )
         return
-    await get_ctx().store.put_teams_ref(
-        uid, {"conversationId": ctx.activity.conversation.id, "serviceUrl": ctx.activity.service_url,
-              "notify": True, "updatedAt": utcnow()},
-    )
     cmd, _, arg = text.partition(" ")
     cmd, arg = cmd.lower(), arg.strip()
+    store = get_ctx().store
+    notify = (await store.get_teams_ref(uid) or {}).get("notify", True)
+    if cmd == "notify" and arg.lower() in ("on", "off"):
+        notify = arg.lower() == "on"
+    await store.put_teams_ref(
+        uid, {"conversationId": ctx.activity.conversation.id, "serviceUrl": ctx.activity.service_url,
+              "notify": notify, "updatedAt": utcnow()},
+    )
     try:
         if cmd in ("", "help", "hi", "hello"):
             await ctx.send(HELP)
+        elif cmd == "today":
+            await ctx.send(render_today(await overview(uid, _time_zone(ctx.activity))))
+        elif cmd == "notify":
+            await ctx.send(f"Notifications are **{'on' if notify else 'off'}**. Change it with `notify on` or `notify off`.")
         elif cmd == "status":
             await ctx.send(render_status(await connections.list_status(uid)))
         elif cmd == "recent":

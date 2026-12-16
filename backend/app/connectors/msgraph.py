@@ -1,6 +1,6 @@
 """Microsoft Graph: shared client, OAuth, subscription manager and the push+delta base connector.
 
-Reused by three signals: Outlook Mail, Outlook Calendar (push -> delta sync) and Teams (poll).
+Reused by three signals: Outlook Mail and Outlook Calendar (push -> delta sync) and Teams (push -> fetch message).
 """
 
 from __future__ import annotations

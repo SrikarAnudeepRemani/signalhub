@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import jwt
 
+from app.connectors import upcoming
 from app.connectors.base import Connector, ConnectResult, switch_to_poll
 from app.connectors.oauth import GOOGLE, access_token, exchange_code, start_oauth, token_credentials
 from app.core.errors import AppError, PermanentError, ReauthRequired, SyncTokenExpired, TransientError
@@ -136,7 +137,28 @@ class GoogleCalendarConnector(Connector):
         except Exception as e:
             log.warning("google watch failed; falling back to polling: %s", e)
             await switch_to_poll(ctx, rec.uid, rec.signal, str(e))
+        await upcoming.refresh(ctx, rec, lambda start, end: self._upcoming(client, start, end))
         return items
+
+    async def _upcoming(self, client: GoogleClient, start: datetime, end: datetime) -> list[dict[str, Any] | None]:
+        data = await client.request("GET", "/calendars/primary/events", params={
+            "singleEvents": "true", "orderBy": "startTime", "maxResults": str(upcoming.MAX_EVENTS),
+            "timeMin": to_iso(start), "timeMax": to_iso(end),
+        })
+        out = []
+        for e in data.get("items", []):
+            declined = any(a.get("self") and a.get("responseStatus") == "declined" for a in e.get("attendees") or [])
+            if declined or e.get("status") == "cancelled" or not e.get("id"):
+                continue
+            s, en = e.get("start") or {}, e.get("end") or {}
+            links = [p.get("uri") for p in (e.get("conferenceData") or {}).get("entryPoints") or []
+                     if p.get("entryPointType") == "video"]
+            out.append(upcoming.event(
+                id=e["id"], title=e.get("summary"), start=s.get("dateTime") or s.get("date"),
+                end=en.get("dateTime") or en.get("date"), all_day="date" in s, location=e.get("location"),
+                join_url=e.get("hangoutLink") or next(iter(links), None), url=e.get("htmlLink"),
+            ))
+        return out
 
     async def sync(self, ctx, conn, rec):
         client = GoogleClient(ctx, rec)
@@ -150,6 +172,8 @@ class GoogleCalendarConnector(Connector):
             return []
         if new_token:
             rec.cursor["syncToken"] = new_token
+        if events or upcoming.is_stale(rec):
+            await upcoming.refresh(ctx, rec, lambda start, end: self._upcoming(client, start, end))
         return [i for e in events if (i := self.to_item(rec.uid, e))]
 
     async def renew(self, ctx, conn, rec, force=False):
