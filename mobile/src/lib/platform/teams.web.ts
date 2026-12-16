@@ -7,18 +7,41 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 }
 
-/** Called by the /teams entry route (the tab's contentUrl). */
-export async function initTeams(): Promise<boolean> {
+let starting: Promise<boolean> | null = null;
+let onTheme: ((dark: boolean) => void) | null = null;
+const isDarkTheme = (theme?: string) => theme === 'dark' || theme === 'contrast' || theme === 'glass';
+
+async function start(): Promise<boolean> {
   try {
     await withTimeout(app.initialize(), 4000);
-    inTeams = true;
-    try {
-      sessionStorage.setItem('signalhub.inTeams', '1');
-    } catch {}
   } catch {
-    inTeams = false;
+    return false;
   }
-  return inTeams;
+  inTeams = true;
+  try {
+    sessionStorage.setItem('signalhub.inTeams', '1');
+  } catch {}
+  app.registerOnThemeChangeHandler((theme) => onTheme?.(isDarkTheme(theme)));
+  app.getContext().then((context) => onTheme?.(isDarkTheme(context.app.theme)), () => {});
+  return true;
+}
+
+/** Called by the /teams entry route (the tab's contentUrl). Safe to call more than once. */
+export function initTeams(): Promise<boolean> {
+  starting ??= start().then((ok) => {
+    if (!ok) starting = null;
+    return ok;
+  });
+  return starting;
+}
+
+/** Reports light or dark as chosen in Teams, and again whenever the person changes it there. */
+export function onTeamsTheme(listener: (dark: boolean) => void): () => void {
+  onTheme = listener;
+  if (isInTeams()) void initTeams(); // the tab was reloaded on another page than /teams
+  return () => {
+    onTheme = null;
+  };
 }
 
 export function isInTeams(): boolean {

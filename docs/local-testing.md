@@ -91,7 +91,7 @@ Before moving on to Stage C, delete `mobile/.env.local`. Signals connected local
 ## Stage C: cloud (the real thing)
 Follow [setup.md §7–10](setup.md): `push-secrets.sh` → `deploy.sh` → `wire.sh` → Firebase Hosting → Teams package → Expo Go / Android APK. Then:
 ```bash
-API=<cloud API url> FIREBASE_API_KEY=<web api key> ./scripts/smoke.sh       # expect 11/11 against Cloud Run
+API=<cloud API url> ./scripts/smoke.sh       # expect 13 passed, 0 failed (reads the web key from mobile/.env)
 ```
 Then walk through [demo-script.md](demo-script.md), which covers all 8 signals with real push, the iPhone, the Android phone, Teams and MCP.
 

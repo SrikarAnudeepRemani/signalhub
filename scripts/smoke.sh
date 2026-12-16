@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # End-to-end smoke test against a running SignalHub API (local or Cloud Run). No phone needed.
 #
-#   Offline server (LOCAL_MODE=1):            API=http://localhost:8000 ./scripts/smoke.sh
-#   Real Firebase (local hybrid or Cloud Run): API=<url> FIREBASE_API_KEY=<web api key> ./scripts/smoke.sh
+#   Offline server (LOCAL_MODE=1): ./scripts/smoke.sh
+#   Cloud Run:                     API=<url> ./scripts/smoke.sh      (Firebase web key read from mobile/.env)
+#   Local server + real Firebase:  FIREBASE_API_KEY=<web api key> ./scripts/smoke.sh
 #
 # Flow: register a throwaway user -> sign in -> 8 signals listed -> connect Siri -> ingest a voice note
-# -> read it back (REST + MCP) -> disconnect with purge -> device token revoked -> delete the account.
+# -> read it back (feed, search, MCP) -> disconnect with purge -> device token revoked -> delete the account.
 set -uo pipefail
 API="${API:-http://localhost:8000}"; API="${API%/}"
 EMAIL="${EMAIL:-smoke+$(date +%s)@example.com}"
 PASSWORD="${PASSWORD:-smoke-test-123}"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+case "$API" in
+  http://localhost*|http://127.0.0.1*) ;;  # a LOCAL_MODE server accepts dev tokens
+  *) ENV_FILE="$(dirname "$0")/../mobile/.env"
+     : "${FIREBASE_API_KEY:=$(sed -n 's/^EXPO_PUBLIC_FIREBASE_API_KEY=//p' "$ENV_FILE" 2>/dev/null | tr -d "\"' ")}"
+     # stop before creating an account that could not be deleted again
+     [ -n "$FIREBASE_API_KEY" ] || { echo "Set FIREBASE_API_KEY, or fill in mobile/.env"; exit 1; } ;;
+esac
 pass=0; fail=0
 ok() { echo "  ✅ $1"; pass=$((pass + 1)); }
 ko() { echo "  ❌ $1"; fail=$((fail + 1)); }
@@ -57,6 +65,9 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do  # Cloud Run + Pub/Sub processes asynchronousl
   [ -n "$found" ] && break; sleep 1
 done
 [ -n "$found" ] && ok "item visible in feed (capture latency ${found} ms)" || ko "item not found in feed"
+
+call GET "/v1/items/search?q=smoke" "$USER_TOKEN" >/dev/null
+[ "$(pick "d['items'][0]['id'].startswith('siri_')" "$TMP/r.json")" = "True" ] && ok "search finds it" || ko "search: $(head -c 300 "$TMP/r.json")"
 
 call POST /v1/tokens "$USER_TOKEN" '{"label":"smoke"}' >/dev/null
 PAT=$(pick "d['token']" "$TMP/r.json")

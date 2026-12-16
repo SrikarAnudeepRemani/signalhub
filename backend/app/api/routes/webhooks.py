@@ -66,13 +66,11 @@ async def graph_notifications(request: Request, validationToken: str | None = No
     if validationToken is not None:  # subscription validation handshake (must echo within 10 s)
         return PlainTextResponse(validationToken)
     ctx = get_ctx()
-    seen: set[tuple[str, str]] = set()
-    async for _, route in _graph_routes(await request.json()):
-        key = (route["uid"], route["signal"])
-        if key in seen:
-            continue  # one delta sync covers every notification in the batch
-        seen.add(key)
-        await ctx.bus.publish({"type": "webhook", "uid": route["uid"], "signal": route["signal"]})
+    changed: dict[tuple[str, str], list[str]] = {}
+    async for n, route in _graph_routes(await request.json()):
+        changed.setdefault((route["uid"], route["signal"]), []).append(str(n.get("resource") or ""))
+    for (uid, signal), resources in changed.items():  # one event per signal covers the whole batch
+        await ctx.bus.publish({"type": "webhook", "uid": uid, "signal": signal, "payload": {"resources": resources}})
     return Response(status_code=202)
 
 

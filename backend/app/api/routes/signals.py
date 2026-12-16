@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, Query
 from app.core.auth import Principal, app_user
 from app.core.models import ConnectStart, Model
 from app.core.services import connections, items
+from app.core.services.overview import overview
 
 router = APIRouter(tags=["signals"])
 
@@ -44,6 +45,12 @@ async def sync_now(signal: str, p: Principal = Depends(app_user)):
 @router.delete("/v1/connections/{signal}")
 async def disconnect(signal: str, purge: bool = False, p: Principal = Depends(app_user)):
     return await connections.disconnect(p.uid, connections.parse_signal(signal), purge=purge, surface="app")
+
+
+@router.get("/v1/overview")
+async def get_overview(tz: str | None = Query(default=None, max_length=64), p: Principal = Depends(app_user)):
+    """Key numbers, activity per hour and per day, next meetings and a one-line summary of today."""
+    return await overview(p.uid, tz)
 
 
 @router.get("/v1/items")

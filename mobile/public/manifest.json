@@ -1,0 +1,15 @@
+{
+  "name": "SignalHub",
+  "short_name": "SignalHub",
+  "description": "Messages, emails, calls and meetings from eight apps in one live feed.",
+  "start_url": "/",
+  "id": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#F5F7FA",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,16 +1,18 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';
-import { Text, type ColorValue } from 'react-native';
 
+import { AppNav } from '@/components/AppNav';
 import { isAndroid, startCallCapture } from '@/lib/android';
 import { useAuth } from '@/lib/auth';
+import { useLayout } from '@/lib/layout';
 import { useConnections } from '@/lib/live';
-import { colors } from '@/theme';
-
-const glyph = (g: string) => ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{g}</Text>;
+import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
   const { user, loading } = useAuth();
+  const { c } = useTheme();
+  const { phone } = useLayout();
   const { connections } = useConnections(user?.uid);
   const androidConnected = connections.android?.status === 'connected';
 
@@ -23,18 +25,13 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.text,
-        headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.faint,
-      }}
+      tabBar={(props) => <AppNav {...props} />}
+      screenOptions={{ headerShown: false, tabBarPosition: phone ? 'bottom' : 'left', sceneStyle: { backgroundColor: c.bg } }}
     >
-      <Tabs.Screen name="signals" options={{ title: 'Signals', tabBarIcon: glyph('◉') }} />
-      <Tabs.Screen name="feed" options={{ title: 'Feed', tabBarIcon: glyph('≋') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: glyph('⚙') }} />
+      <Tabs.Screen name="overview" options={{ title: 'Overview · SignalHub' }} />
+      <Tabs.Screen name="feed" options={{ title: 'Feed · SignalHub' }} />
+      <Tabs.Screen name="signals" options={{ title: 'Signals · SignalHub' }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings · SignalHub' }} />
     </Tabs>
   );
 }

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="Messages, emails, calls and meetings from eight apps in one live feed." />
+    <meta name="theme-color" content="#F5F7FA" />
+    <!-- Home-screen app on iPhone and Android -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="SignalHub" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <style>
+      /* Full-height app: pages scroll inside it, the body does not (react-native-web's recommended reset) */
+      html, body { height: 100%; margin: 0; background: #f5f7fa; overscroll-behavior: none; }
+      body { overflow: hidden; -webkit-tap-highlight-color: transparent; }
+      #root { display: flex; height: 100%; flex: 1; }
+      /* The logo shown until the app is ready; removed in src/app/_layout.tsx */
+      #boot { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: #f5f7fa; }
+      #boot img { width: 72px; height: 72px; animation: breathe 1.6s ease-in-out infinite; }
+      html[data-dark], html[data-dark] body, html[data-dark] #boot { background: #0b1220; }
+      @keyframes breathe { 50% { opacity: 0.55; } }
+      @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
+      /* Scroll bars that fit both themes */
+      * { scrollbar-width: thin; scrollbar-color: rgba(120, 135, 165, 0.45) transparent; }
+    </style>
+    <script>
+      // Dark pages must not flash white while loading (same key as src/theme.tsx)
+      try {
+        var choice = localStorage.getItem('signalhub.appearance');
+        if (choice === 'dark' || (choice === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.dark = '';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <noscript>SignalHub needs JavaScript. Please switch it on in your browser settings.</noscript>
+    <div id="boot"><img src="/icon-192.png" alt="SignalHub is loading" /></div>
+    <div id="root"></div>
+  </body>
+</html>

@@ -8,11 +8,14 @@ import type { Category, Connection, Item, SignalId } from './types';
 export function useConnections(uid?: string | null) {
   const [connections, setConnections] = useState<Partial<Record<SignalId, Connection>>>({});
   const [ready, setReady] = useState(false);
+  const [live, setLive] = useState(true);
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(
       collection(db, 'users', uid, 'connections'),
+      { includeMetadataChanges: true }, // also tells us when the live connection drops or comes back
       (snap) => {
+        setLive(!snap.metadata.fromCache);
         const next: Partial<Record<SignalId, Connection>> = {};
         snap.forEach((d) => {
           next[d.id as SignalId] = d.data() as Connection;
@@ -23,7 +26,7 @@ export function useConnections(uid?: string | null) {
       (err) => console.warn('connections listener', err),
     );
   }, [uid]);
-  return { connections, ready };
+  return { connections, ready, live };
 }
 
 /** Live feed: newest captured items, optionally filtered by category. */

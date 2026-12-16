@@ -43,8 +43,9 @@ async def test_oauth_state_is_signed_and_single_use(ctx):
 
 
 async def test_poll_job_runs_teams_sync(ctx, mock_http):
+    """Teams normally uses push; this is the fallback when Microsoft refuses the subscription."""
     since = utcnow() - timedelta(minutes=1)
-    await seed_connection("u1", SignalId.TEAMS, cursor={"since": since.isoformat()})
+    await seed_connection("u1", SignalId.TEAMS, cursor={"since": since.isoformat()}, mode="poll")
     await ctx.store.put_connection("u1", "teams", {"nextPollAt": utcnow() - timedelta(seconds=1)})
     now = utcnow().isoformat().replace("+00:00", "Z")
     mock_http.get("https://graph.microsoft.com/v1.0/me/chats").mock(return_value=httpx.Response(200, json={"value": [

@@ -155,7 +155,7 @@ async def disconnect(uid: str, signal: SignalId | str, purge: bool = False, surf
         uid, signal.value,
         {"userId": uid, "signal": signal.value, "category": SIGNALS[signal].category.value,
          "status": ConnectionStatus.DISCONNECTED.value, "disconnectedAt": utcnow(), "accountLabel": None,
-         "lastError": None, "notice": None, "nextPollAt": None, "subscriptionExpiresAt": None,
+         "lastError": None, "notice": None, "nextPollAt": None, "subscriptionExpiresAt": None, "upcoming": None,
          "mode": SIGNALS[signal].default_mode.value},
     )
     deleted = 0

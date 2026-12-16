@@ -17,12 +17,14 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from app.core.auth import Principal, bearer_from_header, resolve_token
 from app.core.services import connections, items
+from app.core.services.overview import overview
 from app.core.signals import SIGNALS
 
 INSTRUCTIONS = (
     "SignalHub captures a user's information from 8 signals in near real time: Slack, Microsoft Teams, "
     "Outlook Mail, Apple Mail (iCloud), Apple Siri voice notes, Google Android calls/voice notes, Google Calendar "
-    "and Outlook Calendar. Use list_signals to see what is connected, get_recent_items / search_items to answer "
+    "and Outlook Calendar. Use get_overview for questions about today or the next meetings, list_signals to see what "
+    "is connected, get_recent_items / search_items to answer "
     "questions about recent messages, emails, meetings, calls and voice notes, and connect_signal / "
     "disconnect_signal to manage connections. Always cite the signal and time of items you use."
 )
@@ -71,7 +73,7 @@ async def connect_signal(signal: str, ctx: Context) -> dict[str, Any]:
     sid = connections.parse_signal(signal)
     info = SIGNALS[sid]
     if info.connect_kind != "oauth":
-        need = "an iCloud app-specific password" if info.connect_kind == "form" else "your phone"
+        need = "an app password" if info.connect_kind == "form" else "your phone"
         return {"signal": sid.value, "action": "open_app",
                 "message": f"{info.name} needs {need}; connect it in the SignalHub app or Teams tab."}
     start = await connections.begin_connect(p.uid, sid, surface="mcp")
@@ -83,6 +85,16 @@ async def connect_signal(signal: str, ctx: Context) -> dict[str, Any]:
 async def disconnect_signal(signal: str, ctx: Context, delete_data: bool = False) -> dict[str, Any]:
     p = await _principal(ctx)
     return await connections.disconnect(p.uid, connections.parse_signal(signal), purge=delete_data, surface="mcp")
+
+
+@mcp.tool(
+    description="Today at a glance: a one-line summary, how many items arrived today per signal, the next meetings "
+    "from both calendars, and signals that need attention. Pass the user's IANA time zone, e.g. 'America/Chicago'."
+)
+async def get_overview(ctx: Context, timezone: str | None = None) -> dict[str, Any]:
+    p = await _principal(ctx)
+    o = await overview(p.uid, timezone)
+    return jsonable_encoder({k: o[k] for k in ("summary", "timezone", "connected", "total", "today", "upcoming", "attention")})
 
 
 @mcp.tool(description="Most recent captured items (messages, emails, calendar events, calls, voice notes), newest first.")

@@ -1,43 +1,52 @@
 // Landing page after an OAuth sign-in (signalhub://connected on native, /connected on web / Teams popup).
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
+import { Icon } from '@/components/Icon';
+import { Notice } from '@/components/Notice';
+import { SignalLogo } from '@/components/SignalLogo';
 import { notifyTeamsAuth } from '@/lib/platform/teams';
 import { SIGNAL_BY_ID } from '@/lib/signals';
 import type { SignalId } from '@/lib/types';
-import { colors } from '@/theme';
+import { useTheme } from '@/theme';
 
 export default function Connected() {
   const { status, signal, teams } = useLocalSearchParams<{ status?: string; signal?: string; teams?: string }>();
+  const { c } = useTheme();
   const router = useRouter();
   const ok = status === 'connected';
-  const name = signal ? SIGNAL_BY_ID[signal as SignalId]?.name ?? signal : 'Signal';
+  const meta = signal ? SIGNAL_BY_ID[signal as SignalId] : undefined;
+  const popup = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.opener;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (teams === '1' && (await notifyTeamsAuth(ok))) return; // Teams closes its auth popup
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.opener) {
-        setTimeout(() => window.close(), 1200);
+      if (popup) {
+        setTimeout(() => window.close(), 1400);
         return;
       }
-      setTimeout(() => !cancelled && router.replace('/signals'), 1200);
+      setTimeout(() => !cancelled && router.replace('/signals'), 1400);
     })();
     return () => {
       cancelled = true;
     };
-  }, [ok, router, teams]);
+  }, [ok, popup, router, teams]);
 
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
-      <Text style={{ fontSize: 48 }}>{ok ? '✅' : '⚠️'}</Text>
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', marginTop: 12 }}>
-        {ok ? `${name} connected` : 'Connection cancelled'}
-      </Text>
-      <Text style={{ color: colors.muted, marginTop: 8, textAlign: 'center' }}>
-        {ok ? 'Capture has started — new items will appear in your feed within seconds.' : 'You can try again from the Signals tab.'}
-      </Text>
+  const badge = (
+    <View>
+      {meta ? <SignalLogo signal={meta.id} size={76} /> : null}
+      <View style={{ position: meta ? 'absolute' : 'relative', right: meta ? -10 : 0, bottom: meta ? -8 : 0, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? c.goodDot : c.warnDot, borderWidth: 3, borderColor: c.bg }}>
+        <Icon name={ok ? 'check' : 'x'} size={17} color="#FFFFFF" stroke={3} />
+      </View>
     </View>
+  );
+  return (
+    <Notice
+      art={badge}
+      title={ok ? `${meta?.name ?? 'Your signal'} is connected` : 'Not connected'}
+      text={ok ? 'Capture has started. New items arrive in your feed within seconds.' : 'The sign-in was cancelled. You can try again from the Signals page.'}
+    />
   );
 }

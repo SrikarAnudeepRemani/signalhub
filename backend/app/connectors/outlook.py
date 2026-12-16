@@ -5,13 +5,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.connectors.msgraph import BASE_SCOPES, GraphPushConnector
+from app.connectors import upcoming
+from app.connectors.msgraph import BASE_SCOPES, GraphClient, GraphPushConnector
 from app.core.errors import PermanentError
 from app.core.models import Actor, Kind, make_item
-from app.core.signals import SignalId
+from app.core.signals import Mode, SignalId
 from app.core.util import parse_iso, to_iso, utcnow
 
 _MAIL_SELECT = "id,subject,from,receivedDateTime,bodyPreview,webLink,conversationId,isRead"
+_UPCOMING_SELECT = "id,subject,start,end,isAllDay,isCancelled,location,webLink,onlineMeeting,responseStatus"
 
 
 def fmt_when(dt: datetime | None) -> str:
@@ -61,6 +63,40 @@ class OutlookCalendarConnector(GraphPushConnector):
     scopes = [*BASE_SCOPES, "Calendars.Read"]
     resource = "me/events"
     change_type = "created,updated,deleted"
+
+    async def on_connected(self, ctx, conn, rec):
+        items = await super().on_connected(ctx, conn, rec)
+        await self._refresh_upcoming(ctx, rec)
+        return items
+
+    async def sync(self, ctx, conn, rec):
+        items = await super().sync(ctx, conn, rec)
+        if items or conn.mode == Mode.PUSH or upcoming.is_stale(rec):  # push = something changed, maybe a deletion
+            await self._refresh_upcoming(ctx, rec)
+        return items
+
+    async def _refresh_upcoming(self, ctx, rec):
+        client = GraphClient(ctx, rec)
+
+        async def load(start: datetime, end: datetime) -> list[dict[str, Any] | None]:
+            data = await client.request(
+                "GET", "/me/calendarView",
+                params={"startDateTime": to_iso(start), "endDateTime": to_iso(end), "$orderby": "start/dateTime",
+                        "$top": str(upcoming.MAX_EVENTS), "$select": _UPCOMING_SELECT},
+                headers={"Prefer": 'outlook.timezone="UTC"'},
+            )
+            return [
+                upcoming.event(
+                    id=e["id"], title=e.get("subject"), start=(e.get("start") or {}).get("dateTime"),
+                    end=(e.get("end") or {}).get("dateTime"), all_day=bool(e.get("isAllDay")),
+                    location=(e.get("location") or {}).get("displayName"),
+                    join_url=(e.get("onlineMeeting") or {}).get("joinUrl"), url=e.get("webLink"),
+                )
+                for e in data.get("value", [])
+                if not e.get("isCancelled") and (e.get("responseStatus") or {}).get("response") != "declined"
+            ]
+
+        await upcoming.refresh(ctx, rec, load)
 
     async def initial_sync(self, ctx, client, rec, backfill):
         now = utcnow()

@@ -1,23 +1,24 @@
 // Android voice notes: on-device speech-to-text -> /v1/ingest/device (signal "android").
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 
-import { errorMessage } from '@/lib/api';
 import { sendVoiceNote } from '@/lib/android';
+import { errorMessage } from '@/lib/api';
 import { notify } from '@/lib/ui';
-import { colors } from '@/theme';
+import { useTheme } from '@/theme';
 
-import { Button } from './ui';
+import { Button, Txt } from './ui';
 
 let Speech: typeof import('expo-speech-recognition') | null = null;
 try {
-  Speech = require('expo-speech-recognition'); // native module: present in the EAS build, absent in Expo Go
+  Speech = require('expo-speech-recognition'); // native module: present in our build, absent in Expo Go
 } catch {
   Speech = null;
 }
 
 function RealVoiceNoteButton({ enabled }: { enabled: boolean }) {
   const S = Speech!;
+  const { c } = useTheme();
   const [listening, setListening] = useState(false);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -26,7 +27,7 @@ function RealVoiceNoteButton({ enabled }: { enabled: boolean }) {
   S.useSpeechRecognitionEvent('end', () => setListening(false));
   S.useSpeechRecognitionEvent('error', (e) => {
     setListening(false);
-    if (e.error !== 'no-speech' && e.error !== 'aborted') notify('Voice capture error', e.message);
+    if (e.error !== 'no-speech' && e.error !== 'aborted') notify('The voice note did not work', e.message, 'bad');
   });
 
   if (!enabled) return null;
@@ -38,7 +39,7 @@ function RealVoiceNoteButton({ enabled }: { enabled: boolean }) {
     }
     const perm = await S.ExpoSpeechRecognitionModule.requestPermissionsAsync();
     if (!perm.granted) {
-      notify('Microphone permission needed');
+      notify('SignalHub needs the microphone', 'Allow it in the phone settings to speak notes.', 'bad');
       return;
     }
     setText('');
@@ -52,18 +53,18 @@ function RealVoiceNoteButton({ enabled }: { enabled: boolean }) {
       await sendVoiceNote(text);
       setText('');
     } catch (e) {
-      notify('Could not save', errorMessage(e));
+      notify('The note was not saved', errorMessage(e), 'bad');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <View style={s.wrap}>
-      {text ? <Text style={s.text}>“{text}”</Text> : null}
-      <View style={s.row}>
-        <Button title={listening ? '■ Stop' : '🎙 Voice note'} onPress={toggle} variant={listening ? 'danger' : 'primary'} style={{ flex: 1 }} />
-        {text && !listening ? <Button title="Save" onPress={save} loading={saving} variant="secondary" /> : null}
+    <View style={{ padding: 12, gap: 10, borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+      {text ? <Txt>“{text}”</Txt> : null}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title={listening ? 'Stop' : 'Speak a note'} icon={listening ? 'square' : 'mic'} onPress={toggle} variant={listening ? 'danger' : text ? 'secondary' : 'primary'} style={{ flex: 1 }} />
+        {text && !listening ? <Button title="Save" icon="check" onPress={save} loading={saving} style={{ flex: 1 }} /> : null}
       </View>
     </View>
   );
@@ -73,9 +74,3 @@ export function VoiceNoteButton({ enabled }: { enabled: boolean }) {
   if (!Speech) return null;
   return <RealVoiceNoteButton enabled={enabled} />;
 }
-
-const s = StyleSheet.create({
-  wrap: { padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  row: { flexDirection: 'row', gap: 8 },
-  text: { color: colors.text, fontSize: 14, marginBottom: 8, fontStyle: 'italic' },
-});

@@ -46,15 +46,46 @@ async def test_apple_mail_rejects_other_mailboxes_before_contacting_apple(ctx, m
     assert "@icloud.com" in e.value.message
 
 
-@pytest.mark.parametrize(("password", "hint"), [("MyApplePassw0rd", "not an app-specific"), ("abcd-efgh-ijkl-mnop", "check the email")])
-async def test_apple_mail_login_hints(ctx, monkeypatch, password, hint):
+@pytest.mark.parametrize(("email", "host", "password", "hint"), [
+    ("me@icloud.com", None, "MyApplePassw0rd", "not an app-specific"),
+    ("me@icloud.com", None, "abcd-efgh-ijkl-mnop", "check the email"),
+    ("me@gmail.com", "imap.gmail.com", "MyGooglePassw0rd", "myaccount.google.com/apppasswords"),
+    ("me@gmail.com", "imap.gmail.com", "abcd efgh ijkl mnop", "check the email"),
+])
+async def test_mailbox_login_hints(ctx, monkeypatch, email, host, password, hint):
+    seen = {}
+
     def reject(creds):
+        seen.update(creds)
         raise MailboxLoginError(("NO", [b"AUTHENTICATIONFAILED"]), "OK")
 
+    monkeypatch.setattr(apple_mail, "_is_public", lambda host: True)
     monkeypatch.setattr(apple_mail, "_imap_status", reject)
     with pytest.raises(AppError) as e:
-        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": "me@icloud.com", "appPassword": password})
+        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": email, "host": host, "appPassword": password})
     assert hint in e.value.message
+    assert " " not in seen["password"]
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "::1", "fd00::1"])
+async def test_mailbox_host_must_be_public(ctx, monkeypatch, address):
+    monkeypatch.setattr(apple_mail, "_imap_status", lambda creds: pytest.fail("must not connect to a private address"))
+    monkeypatch.setattr(apple_mail.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (address, 993))])
+    with pytest.raises(AppError) as e:
+        await connections.complete_form("u1", SignalId.APPLE_MAIL, {"email": "me@corp.com", "host": "mail.corp.com", "appPassword": "x"})
+    assert e.value.code == "bad_host"
+
+
+async def test_a_new_siri_key_switches_the_old_one_off(client):
+    async def new_key():
+        return (await client.post("/v1/connections/siri/connect", json={}, headers=auth())).json()["device"]["token"]
+
+    async def send(key):
+        r = await client.post("/v1/ingest/device", json={"signal": "siri", "text": "hi"}, headers={"Authorization": f"Bearer {key}"})
+        return r.status_code
+
+    old, new = await new_key(), await new_key()
+    assert (await send(old), await send(new)) == (401, 202)
 
 
 async def test_opening_a_form_does_not_show_connecting(client):

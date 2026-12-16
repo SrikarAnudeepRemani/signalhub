@@ -49,7 +49,10 @@ class Store(Protocol):
 
     # items
     async def save_item(self, uid: str, item_id: str, doc: dict, *, mutable: bool) -> bool: ...
-    async def list_items(self, uid: str, *, signal: str | None = None, limit: int = 50, before: datetime | None = None) -> list[dict]: ...
+    async def list_items(
+        self, uid: str, *, signal: str | None = None, limit: int = 50,
+        before: datetime | None = None, since: datetime | None = None,
+    ) -> list[dict]: ...
     async def delete_items(self, uid: str, *, signal: str | None = None) -> int: ...
 
     # misc
@@ -169,12 +172,14 @@ class MemoryStore:
         bucket[item_id] = copy.deepcopy(doc)
         return True
 
-    async def list_items(self, uid, *, signal=None, limit=50, before=None):
-        rows = list(self.items.get(uid, {}).values())
+    async def list_items(self, uid, *, signal=None, limit=50, before=None, since=None):
+        rows = [{**doc, "id": item_id} for item_id, doc in self.items.get(uid, {}).items()]
         if signal:
             rows = [r for r in rows if r.get("signal") == signal]
         if before:
             rows = [r for r in rows if r["occurredAt"] < before]
+        if since:
+            rows = [r for r in rows if r["occurredAt"] >= since]
         rows.sort(key=lambda r: r["occurredAt"], reverse=True)
         return copy.deepcopy(rows[:limit])
 
@@ -339,14 +344,16 @@ class FirestoreStore:
                 await ref.set(doc, merge=True)
             return False
 
-    async def list_items(self, uid, *, signal=None, limit=50, before=None):
+    async def list_items(self, uid, *, signal=None, limit=50, before=None, since=None):
         q = self._items(uid)
         if signal:
             q = q.where(filter=self._f("signal", "==", signal))
         if before:
             q = q.where(filter=self._f("occurredAt", "<", before))
+        if since:
+            q = q.where(filter=self._f("occurredAt", ">=", since))
         q = q.order_by("occurredAt", direction=self._fs.Query.DESCENDING).limit(limit)
-        return [s.to_dict() async for s in q.stream()]
+        return [{**s.to_dict(), "id": s.id} async for s in q.stream()]
 
     async def delete_items(self, uid, *, signal=None):
         deleted = 0
