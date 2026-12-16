@@ -56,15 +56,15 @@ async def get_status(uid: str, signal: str) -> dict[str, Any]:
 
 
 async def owns_account(uid: str, provider: str, account_id: str | None) -> bool:
-    """Has this user signed in to that account? Sign-up does not check email addresses, so an address proves nothing."""
-    ctx = get_ctx()
-    for conn in await ctx.store.list_connections(uid):
-        info = SIGNALS.get(conn.get("signal"))
-        if not info or info.provider != provider or conn.get("status") != ConnectionStatus.CONNECTED.value:
-            continue
-        rec = await ctx.vault.load(uid, info.id)
-        if rec and account_id and get_connector(info.id).account_id(rec) == account_id:
-            return True
+    """Has this user signed in to that account? Sign-up does not check email addresses, so an address proves nothing.
+
+    A sign-in that has to be renewed still counts. Disconnecting deletes what is stored, and with it the proof.
+    """
+    for signal, info in SIGNALS.items():
+        if account_id and info.provider == provider:
+            rec = await get_ctx().vault.load(uid, signal)
+            if rec and get_connector(signal).account_id(rec) == account_id:
+                return True
     return False
 
 
@@ -81,7 +81,9 @@ async def begin_connect(uid: str, signal: str, return_to: str | None = None, sur
     result = await connector.begin_connect(ctx, uid, return_to)
     if result.record is not None:
         await finish_connect(uid, signal, result.record, result.label, surface)
-    elif result.start.kind == "oauth":  # a form has nothing pending until it is submitted
+    elif result.start.kind == "oauth" and not await ctx.store.get_secret(uid, signal):
+        # A form has nothing pending until it is submitted, and a signal that is signed in keeps working until the
+        # new sign-in succeeds
         info = SIGNALS[signal]
         await ctx.store.put_connection(
             uid, signal,
@@ -89,6 +91,13 @@ async def begin_connect(uid: str, signal: str, return_to: str | None = None, sur
              "status": ConnectionStatus.PENDING.value, "lastError": None},
         )
     return result.start
+
+
+async def _sign_in_failed(uid: str, signal: str, reason: str) -> None:
+    """Show the reason, unless the signal is still signed in from before."""
+    ctx = get_ctx()
+    if not await ctx.store.get_secret(uid, signal):
+        await ctx.store.put_connection(uid, signal, {"status": ConnectionStatus.DISCONNECTED.value, "lastError": reason})
 
 
 async def complete_oauth(code: str, state: str) -> dict[str, Any]:
@@ -99,9 +108,7 @@ async def complete_oauth(code: str, state: str) -> dict[str, Any]:
         rec, label = await get_connector(signal).complete_oauth(ctx, st["uid"], code, st.get("verifier"))
     except Exception as e:
         reason = e.message if isinstance(e, AppError) else "Sign-in failed. Please try connecting again."
-        await ctx.store.put_connection(
-            st["uid"], signal, {"status": ConnectionStatus.DISCONNECTED.value, "lastError": reason}
-        )
+        await _sign_in_failed(st["uid"], signal, reason)
         raise
     await finish_connect(st["uid"], signal, rec, label, surface="oauth")
     return st
@@ -116,9 +123,7 @@ async def fail_oauth(state: str | None, error: str) -> dict[str, Any] | None:
         st = await consume_state(ctx, state)
     except AppError:
         return None
-    await ctx.store.put_connection(
-        st["uid"], st["signal"], {"status": ConnectionStatus.DISCONNECTED.value, "lastError": f"Sign-in cancelled: {error}"}
-    )
+    await _sign_in_failed(st["uid"], st["signal"], f"Sign-in cancelled: {error}")
     return st
 
 
@@ -133,6 +138,9 @@ async def finish_connect(uid: str, signal: str, rec: SecretRecord, label: str | 
     ctx = get_ctx()
     info = SIGNALS[signal]
     now = utcnow()
+    before = await ctx.vault.load(uid, signal)
+    if before and not rec.subscription:  # the connector ends the old subscription when it creates the new one
+        rec.subscription = before.subscription
     await ctx.vault.save(rec)
     conn = Connection(
         user_id=uid, signal=signal, category=info.category, mode=info.mode,

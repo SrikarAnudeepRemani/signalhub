@@ -68,5 +68,7 @@ async def test_the_signed_in_person_gets_answers(ctx):
     assert "Your SignalHub signals" in await ask("status", email="Me@Contoso.com", account_id=MINE)
     member = SimpleNamespace(email=None, user_principal_name="me@contoso.com", aad_object_id=MINE)
     assert "Your SignalHub signals" in await ask("status", email=None, account_id=None, member=member)
+    await ctx.store.put_connection(uid, "outlook_mail", {"status": "error"})  # the bot is where people reconnect it
+    assert "Your SignalHub signals" in await ask("status", email="me@contoso.com", account_id=MINE)
     await connections.disconnect(uid, "outlook_mail")
     assert "need to know" in await ask("status", email="me@contoso.com", account_id=MINE)

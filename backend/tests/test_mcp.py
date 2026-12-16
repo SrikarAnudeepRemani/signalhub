@@ -44,5 +44,7 @@ async def test_mcp_lists_tools_and_returns_signals(ctx):
             assert len(rows) == 8 and rows[0]["signal"] == "slack"
 
             bad = await _call(client, "shp_pat_wrong", "tools/call", {"name": "list_signals", "arguments": {}})
-            assert bad["result"].get("isError") is True
+            assert bad["result"].get("isError") is True and "Create a new one" in bad["result"]["content"][0]["text"]
+            fax = await _call(client, token, "tools/call", {"name": "get_signal_status", "arguments": {"signal": "fax"}})
+            assert "Unknown signal 'fax'" in fax["result"]["content"][0]["text"]
         assert live_ctx is get_ctx()

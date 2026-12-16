@@ -11,9 +11,12 @@ import ipaddress
 import logging
 import re
 import socket
+import ssl
 from dataclasses import dataclass
 from email.utils import parseaddr
 from typing import Any
+
+import httpx
 
 from app.connectors.base import Connector, ConnectResult
 from app.core.errors import AppError, ReauthRequired, TransientError
@@ -117,19 +120,25 @@ def _login_hint(host: str, password: str) -> str:
     return "Login failed - check the email and app password"
 
 
-def _imap_status(creds: dict[str, Any]) -> tuple[int, int, list[FetchedMail]]:
+def _open(creds: dict[str, Any]):
+    """The open inbox. Without a context of our own, the mail library would accept any certificate."""
     from imap_tools import MailBox
 
-    with MailBox(creds["host"], PORT, timeout=30).login(creds["email"], creds["password"], "INBOX") as mb:
+    box = MailBox(creds["host"], PORT, timeout=30, ssl_context=httpx.create_ssl_context())
+    return box.login(creds["email"], creds["password"], "INBOX")
+
+
+def _imap_status(creds: dict[str, Any]) -> tuple[int, int, list[FetchedMail]]:
+    with _open(creds) as mb:
         st = mb.folder.status("INBOX", ["UIDVALIDITY", "UIDNEXT"])
         latest = [_to_fetched(m) for m in mb.fetch(limit=5, reverse=True, mark_seen=False, bulk=True)]
         return int(st["UIDVALIDITY"]), int(st["UIDNEXT"]), latest
 
 
 def _imap_fetch_new(creds: dict[str, Any], uid_validity: int, last_uid: int) -> tuple[int, int, list[FetchedMail]]:
-    from imap_tools import AND, MailBox, U
+    from imap_tools import AND, U
 
-    with MailBox(creds["host"], PORT, timeout=30).login(creds["email"], creds["password"], "INBOX") as mb:
+    with _open(creds) as mb:
         st = mb.folder.status("INBOX", ["UIDVALIDITY", "UIDNEXT"])
         validity, uidnext = int(st["UIDVALIDITY"]), int(st["UIDNEXT"])
         if validity != uid_validity:  # mailbox was rebuilt -> restart from "now"
@@ -137,7 +146,7 @@ def _imap_fetch_new(creds: dict[str, Any], uid_validity: int, last_uid: int) -> 
         if uidnext - 1 <= last_uid:
             return validity, last_uid, []
         candidates = [int(u) for u in mb.uids(AND(uid=U(last_uid + 1, "*")))]
-        fresh = new_uids(candidates, last_uid)[-MAX_FETCH:]
+        fresh = new_uids(candidates, last_uid)[:MAX_FETCH]  # the oldest first: the next check goes on from there
         if not fresh:
             return validity, last_uid, []
         mails = [_to_fetched(m) for m in mb.fetch(AND(uid=",".join(map(str, fresh))), mark_seen=False, bulk=True)]
@@ -177,6 +186,9 @@ class AppleMailConnector(Connector):
             if isinstance(e, MailboxLoginError):
                 raise AppError(400, "imap_login_failed", _login_hint(host, password)) from e
             log.warning("IMAP connection failed: %s", type(e).__name__)
+            if isinstance(e, ssl.SSLError):
+                raise AppError(400, "bad_certificate", "That mail server could not prove who it is, so your password was "
+                               "not sent. Check the IMAP server name.") from e
             raise AppError(400, "imap_unreachable", "Could not reach that mail server. Check the IMAP server name.") from e
         rec = SecretRecord(uid=uid, signal=self.info.id, credentials=creds,
                            cursor={"uidValidity": validity, "lastUid": uidnext - 1})

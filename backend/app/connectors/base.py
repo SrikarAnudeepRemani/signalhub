@@ -100,6 +100,8 @@ class PushConnector(Connector):
     async def start_push(self, ctx: AppContext, rec: SecretRecord) -> None:
         """Subscribe. If that fails (refused, or we cannot be reached), check every minute with the same sync."""
         try:
+            if rec.subscription:  # signed in again, or this event is delivered a second time
+                await self.unsubscribe(ctx, rec)
             await self.subscribe(ctx, rec)
         except Exception as e:
             log.warning("%s: no push, polling instead: %s", self.info.id, e)

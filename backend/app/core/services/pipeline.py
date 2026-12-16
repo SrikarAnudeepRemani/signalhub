@@ -53,6 +53,8 @@ async def process_event(event: dict[str, Any]) -> None:
             items = await connector.sync(ctx, conn, rec)  # catch anything that arrived between subscriptions
         else:
             items = await connector.handle(ctx, conn, rec, event)
+        # Items first, then the position. If saving fails, the next delivery has to find the same items again
+        new_items = await save_items(ctx, uid, items)
         if (rec.cursor, rec.subscription) != before:  # idle polls change nothing: skip the write
             await ctx.vault.save_state(rec)
     except ReauthRequired as e:
@@ -71,7 +73,6 @@ async def process_event(event: dict[str, Any]) -> None:
         await ctx.store.put_connection(uid, signal, {"lastError": f"{type(e).__name__}: {e}"[:300]})
         raise
 
-    new_items = await save_items(ctx, uid, items)
     await update_stats(ctx, doc, uid, signal, new_items)
     if new_items:
         log.info(

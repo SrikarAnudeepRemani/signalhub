@@ -1,14 +1,17 @@
 """Failed or partial connections must be explained clearly and never reported as connected."""
 
+import ssl
+
 import httpx
 import pytest
 from imap_tools import MailboxLoginError
 
 from app.connectors import apple_mail
 from app.core.errors import AppError
-from app.core.services import connections
+from app.core.services import connections, users
 from app.core.util import provider_error
 from tests.conftest import auth
+from tests.helpers import seed_connection
 
 CAL = "https://www.googleapis.com/auth/calendar.readonly"
 
@@ -36,6 +39,67 @@ async def test_google_with_calendar_box_connects(client, ctx, mock_http):
     r = await _google_callback(client, ctx, mock_http, f"openid {CAL}")
     assert r.status_code == 200
     assert (await connections.get_status("u1", "google_calendar"))["status"] == "connected"
+
+
+async def test_an_unfinished_sign_in_does_not_stop_a_working_signal(client, ctx, mock_http):
+    async def state_now():
+        rec = await ctx.vault.load("u1", "google_calendar")
+        return (await connections.get_status("u1", "google_calendar"))["status"], rec.cursor
+
+    working = ("connected", {"syncToken": "S1"})
+    await seed_connection("u1", "google_calendar", cursor={"syncToken": "S1"})
+    start = await connections.begin_connect("u1", "google_calendar")
+    assert await state_now() == working  # the window is open, or was closed
+    state = httpx.URL(start.auth_url).params["state"]
+    assert (await client.get("/oauth/callback/google", params={"error": "access_denied", "state": state})).status_code == 400
+    assert await state_now() == working  # cancelled
+    assert (await _google_callback(client, ctx, mock_http, "openid")).status_code == 400
+    assert await state_now() == working  # finished without the permission we need
+
+
+async def test_connecting_again_ends_the_old_subscription(client, ctx, mock_http):
+    api = "https://www.googleapis.com/calendar/v3"
+    await seed_connection("u1", "google_calendar", subscription={"channelId": "old", "resourceId": "r0"})
+    await ctx.store.put_route("gcal:old", {"type": "gcal", "uid": "u1", "signal": "google_calendar"})
+    mock_http.get(f"{api}/calendars/primary/events").mock(return_value=httpx.Response(200, json={"nextSyncToken": "S1"}))
+    mock_http.post(f"{api}/calendars/primary/events/watch").mock(return_value=httpx.Response(200, json={"resourceId": "r1"}))
+    stop = mock_http.post(f"{api}/channels/stop").mock(return_value=httpx.Response(204))
+    assert (await _google_callback(client, ctx, mock_http, f"openid {CAL}")).status_code == 200
+    assert stop.call_count == 1 and len(ctx.store.routes) == 1 and "gcal:old" not in ctx.store.routes
+
+
+async def test_deleting_an_account_leaves_no_sign_in_keys(ctx):
+    uid = (await users.register("me@contoso.com", "long-enough")).uid
+    await seed_connection(uid, "apple_mail", credentials={"password": "secret"})
+    await ctx.store.put_connection(uid, "apple_mail", {"status": "disconnected"})  # e.g. a cancelled sign-in, before the fix
+    await users.delete_account(uid)
+    assert not ctx.store.secrets and not ctx.store.connections
+
+
+def test_the_mail_server_has_to_prove_who_it_is(monkeypatch):
+    seen = {}
+
+    class Box:
+        def __init__(self, host, port, timeout, ssl_context):
+            seen["tls"] = ssl_context
+
+        def login(self, *_):
+            return self
+
+    monkeypatch.setattr("imap_tools.MailBox", Box)
+    apple_mail._open({"host": "imap.test", "email": "me@imap.test", "password": "x"})
+    assert seen["tls"].verify_mode == ssl.CERT_REQUIRED and seen["tls"].check_hostname
+
+
+async def test_a_wrong_certificate_is_explained(ctx, monkeypatch):
+    def refuse(creds):
+        raise ssl.SSLCertVerificationError("self-signed certificate")
+
+    monkeypatch.setattr(apple_mail, "_is_public", lambda host: True)
+    monkeypatch.setattr(apple_mail, "_imap_status", refuse)
+    with pytest.raises(AppError) as e:
+        await connections.complete_form("u1", "apple_mail", {"email": "me@corp.com", "host": "mail.corp.com", "appPassword": "x"})
+    assert e.value.code == "bad_certificate" and "was not sent" in e.value.message
 
 
 async def test_apple_mail_rejects_other_mailboxes_before_contacting_apple(ctx, monkeypatch):

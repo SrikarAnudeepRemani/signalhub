@@ -8,15 +8,19 @@ Production for Glean: "OAuth User" through the enterprise IdP (Entra ID) - see g
 # NOTE: no `from __future__ import annotations` here - the MCP SDK inspects real annotations
 # to inject `Context` and to build tool input schemas.
 
+from collections.abc import Callable
+from functools import wraps
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
 from app.connectors.registry import names, signal_name
 from app.core.auth import Principal, bearer_from_header, resolve_token
+from app.core.errors import AppError
 from app.core.services import connections, items
 from app.core.services.overview import overview
 
@@ -40,30 +44,44 @@ async def _principal(ctx: Context) -> Principal:
     token = bearer_from_header(headers.get("authorization") or headers.get("Authorization"))
     principal = await resolve_token(token) if token else None
     if principal is None or principal.via == "device":
-        raise PermissionError(
-            "Unauthorized. Create a personal API token in SignalHub (Settings -> AI & MCP access) and send it "
-            "as 'Authorization: Bearer <token>'."
-        )
+        raise AppError(401, "unauthorized", "This SignalHub key is missing, wrong or was removed. Create a new one in "
+                       "SignalHub under Settings and send it as 'Authorization: Bearer <key>'.")
     return principal
+
+
+def tool(description: str) -> Callable:
+    """Our own errors are written for people, so the assistant may read them. The library hides the text of all others."""
+
+    def register(fn: Callable) -> Callable:
+        @wraps(fn)
+        async def call(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return await fn(*args, **kwargs)
+            except AppError as e:
+                raise ToolError(e.message) from e
+
+        return mcp.tool(description=description)(call)
+
+    return register
 
 
 def _pick(row: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     return jsonable_encoder({k: row[k] for k in keys if row.get(k) not in (None, "", {}, [])})
 
 
-@mcp.tool(description="List all SignalHub signals with connection status, item counts and average capture latency.")
+@tool(description="List all SignalHub signals with connection status, item counts and average capture latency.")
 async def list_signals(ctx: Context) -> list[dict[str, Any]]:
     p = await _principal(ctx)
     return [_pick(r, _STATUS_KEYS) for r in await connections.list_status(p.uid)]
 
 
-@mcp.tool(description=f"Get the status of one signal, by name: {names()}.")
+@tool(description=f"Get the status of one signal, by name: {names()}.")
 async def get_signal_status(signal: str, ctx: Context) -> dict[str, Any]:
     p = await _principal(ctx)
     return _pick(await connections.get_status(p.uid, connections.parse_signal(signal)), _STATUS_KEYS)
 
 
-@mcp.tool(
+@tool(
     description="Start connecting a signal. Returns a sign-in link the user must open, or says that this signal has "
     "to be set up in the SignalHub app."
 )
@@ -78,13 +96,13 @@ async def connect_signal(signal: str, ctx: Context) -> dict[str, Any]:
             "message": f"Open this link to connect {signal_name(sid)} (valid for 15 minutes)."}
 
 
-@mcp.tool(description="Disconnect a signal: stops capture and revokes access. delete_data=true also deletes its items.")
+@tool(description="Disconnect a signal: stops capture and revokes access. delete_data=true also deletes its items.")
 async def disconnect_signal(signal: str, ctx: Context, delete_data: bool = False) -> dict[str, Any]:
     p = await _principal(ctx)
     return await connections.disconnect(p.uid, connections.parse_signal(signal), purge=delete_data, surface="mcp")
 
 
-@mcp.tool(
+@tool(
     description="Today at a glance: a one-line summary, how many items arrived today per signal, the next meetings "
     "from the connected calendars, and signals that need attention. Pass the user's IANA time zone, e.g. 'America/Chicago'."
 )
@@ -94,14 +112,14 @@ async def get_overview(ctx: Context, timezone: str | None = None) -> dict[str, A
     return jsonable_encoder({k: o[k] for k in ("summary", "timezone", "connected", "total", "today", "upcoming", "attention")})
 
 
-@mcp.tool(description="Most recent captured items (messages, emails, calendar events, calls, voice notes), newest first.")
+@tool(description="Most recent captured items (messages, emails, calendar events, calls, voice notes), newest first.")
 async def get_recent_items(ctx: Context, signal: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     p = await _principal(ctx)
     sid = connections.parse_signal(signal) if signal else None
     return [_pick(r, _ITEM_KEYS) for r in await items.recent(p.uid, sid, max(1, min(limit, 50)))]
 
 
-@mcp.tool(description="Keyword search across captured items (titles, text, senders). Optionally filter by signal.")
+@tool(description="Keyword search across captured items (titles, text, senders). Optionally filter by signal.")
 async def search_items(query: str, ctx: Context, signal: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     p = await _principal(ctx)
     sid = connections.parse_signal(signal) if signal else None
