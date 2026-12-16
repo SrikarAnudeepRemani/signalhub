@@ -86,7 +86,7 @@ async def disconnect_signal(signal: str, ctx: Context, delete_data: bool = False
 
 @mcp.tool(
     description="Today at a glance: a one-line summary, how many items arrived today per signal, the next meetings "
-    "from both calendars, and signals that need attention. Pass the user's IANA time zone, e.g. 'America/Chicago'."
+    "from the connected calendars, and signals that need attention. Pass the user's IANA time zone, e.g. 'America/Chicago'."
 )
 async def get_overview(ctx: Context, timezone: str | None = None) -> dict[str, Any]:
     p = await _principal(ctx)

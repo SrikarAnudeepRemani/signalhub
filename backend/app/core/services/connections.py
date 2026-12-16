@@ -55,6 +55,19 @@ async def get_status(uid: str, signal: str) -> dict[str, Any]:
     return next(r for r in await list_status(uid) if r["signal"] == signal)
 
 
+async def owns_account(uid: str, provider: str, account_id: str | None) -> bool:
+    """Has this user signed in to that account? Sign-up does not check email addresses, so an address proves nothing."""
+    ctx = get_ctx()
+    for conn in await ctx.store.list_connections(uid):
+        info = SIGNALS.get(conn.get("signal"))
+        if not info or info.provider != provider or conn.get("status") != ConnectionStatus.CONNECTED.value:
+            continue
+        rec = await ctx.vault.load(uid, info.id)
+        if rec and account_id and get_connector(info.id).account_id(rec) == account_id:
+            return True
+    return False
+
+
 async def sign_in_link(uid: str, signal: str, surface: str) -> str | None:
     """For surfaces that can only show a link (Teams bot, MCP). None = this signal has to be set up in the app."""
     if SIGNALS[signal].connect != "oauth":

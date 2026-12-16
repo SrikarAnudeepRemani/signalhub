@@ -49,6 +49,10 @@ class Connector(ABC):
             title=title, occurred_at=occurred_at, **more,
         )
 
+    def account_id(self, rec: SecretRecord) -> str | None:
+        """The provider's own id of the person who signed in. Nobody can choose it, unlike an email address."""
+        return None
+
     # ---- connecting ---------------------------------------------------------------------------------
     @abstractmethod
     async def begin_connect(self, ctx: AppContext, uid: str, return_to: str | None) -> ConnectResult: ...

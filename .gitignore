@@ -26,6 +26,7 @@ mobile/expo-env.d.ts
 
 # ---- build outputs ----
 teams/build/
+teams/app-id.txt
 .firebase/
 
 # ---- OS / editors ----

@@ -28,14 +28,14 @@ def _safe_return(url: str | None) -> str | None:
 
 
 def _page(title: str, message: str, ok: bool) -> HTMLResponse:
-    color = "#16a34a" if ok else "#dc2626"
-    body = f"""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SignalHub</title><style>body{{font-family:-apple-system,Segoe UI,Roboto,sans-serif;display:flex;min-height:90vh;
-align-items:center;justify-content:center;background:#0b1020;color:#e5e7eb}}.c{{max-width:420px;padding:32px;
-border-radius:16px;background:#141a2e;text-align:center}}h1{{color:{color};font-size:22px}}p{{color:#9ca3af}}</style>
-</head><body><div class="c"><h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>
-<p>You can close this window and return to SignalHub.</p></div>
-<script>setTimeout(function(){{try{{window.close()}}catch(e){{}}}},1500)</script></body></html>"""
+    """For people who came from a link (Teams bot, assistants), and for errors. Its style is the website's page.css."""
+    web = html.escape(get_ctx().settings.web_base_url.rstrip("/"))
+    close = "<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>" if ok else ""
+    body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>SignalHub</title>
+<link rel="stylesheet" href="{web}/page.css"></head><body class="result {'good' if ok else 'bad'}">
+<img src="{web}/icon-192.png" width="56" height="56" alt=""><h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>
+<p>You can close this window, or <a href="{web}/">open SignalHub</a>.</p>{close}</body></html>"""
     return HTMLResponse(body, status_code=200 if ok else 400)
 
 
@@ -58,4 +58,4 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
     if target:
         query = urlencode({"status": "connected", "signal": st["signal"]})
         return RedirectResponse(f"{target}{'&' if '?' in target else '?'}{query}")
-    return _page(f"{signal_name(st['signal'])} connected ✓", "Capture has started. New items will appear in your feed within seconds.", ok=True)
+    return _page(f"{signal_name(st['signal'])} connected", "Capture has started. New items will appear in your feed within seconds.", ok=True)

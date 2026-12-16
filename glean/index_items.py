@@ -9,7 +9,7 @@ Usage (with the backend venv):
   uv run --project backend python glean/index_items.py --setup              # create the datasource once
   uv run --project backend python glean/index_items.py                      # index the latest items
 
-Env: SIGNALHUB_API (API base URL), SIGNALHUB_PAT (personal API token from Settings),
+Env: SIGNALHUB_API (API base URL), SIGNALHUB_PAT (the key from Settings),
      OWNER_EMAIL (the Glean user's email), GLEAN_INSTANCE, GLEAN_INDEXING_TOKEN.
 """
 
@@ -26,8 +26,8 @@ import httpx
 DATASOURCE = "signalhub"
 
 
-def to_glean_document(item: dict, owner_email: str) -> dict:
-    """SignalHub CapturedItem -> Glean DocumentDefinition."""
+def to_glean_document(item: dict, owner_email: str, web: str) -> dict:
+    """SignalHub CapturedItem -> Glean DocumentDefinition. `web` is the address of the SignalHub website."""
     occurred = int(datetime.fromisoformat(item["occurredAt"].replace("Z", "+00:00")).timestamp())
     actor = item.get("actor") or {}
     return {
@@ -36,7 +36,7 @@ def to_glean_document(item: dict, owner_email: str) -> dict:
         "id": item["id"],
         "title": item["title"],
         "body": {"mimeType": "text/plain", "textContent": item.get("body") or ""},
-        "viewURL": item.get("sourceUrl") or f"{os.environ.get('SIGNALHUB_WEB', 'https://signalhub.web.app')}/feed",
+        "viewURL": item.get("sourceUrl") or f"{web}/feed",
         "author": {"email": actor["address"]} if "@" in (actor.get("address") or "") else {"name": actor.get("name") or "unknown"},
         "createdAt": occurred,
         "updatedAt": occurred,
@@ -45,10 +45,11 @@ def to_glean_document(item: dict, owner_email: str) -> dict:
     }
 
 
-def fetch_items(api: str, pat: str, limit: int) -> list[dict]:
-    resp = httpx.get(f"{api}/v1/items", params={"limit": limit}, headers={"Authorization": f"Bearer {pat}"}, timeout=30)
+def signalhub(path: str, **params) -> dict:
+    resp = httpx.get(f"{os.environ['SIGNALHUB_API'].rstrip('/')}{path}", params=params, timeout=30,
+                     headers={"Authorization": f"Bearer {os.environ['SIGNALHUB_PAT']}"})
     resp.raise_for_status()
-    return resp.json()["items"]
+    return resp.json()
 
 
 def glean(path: str, body: dict) -> None:
@@ -68,8 +69,8 @@ def main() -> None:
     if args.setup:
         glean("adddatasource", json.loads((Path(__file__).parent / "datasource.json").read_text()))
         return
-    items = fetch_items(os.environ["SIGNALHUB_API"].rstrip("/"), os.environ["SIGNALHUB_PAT"], args.limit)
-    docs = [to_glean_document(i, os.environ["OWNER_EMAIL"]) for i in items]
+    web = signalhub("/v1/catalog")["webBaseUrl"]
+    docs = [to_glean_document(i, os.environ["OWNER_EMAIL"], web) for i in signalhub("/v1/items", limit=args.limit)["items"]]
     if args.dry_run:
         print(json.dumps(docs[:3], indent=2))
         print(f"... {len(docs)} documents ready for datasource '{DATASOURCE}'")

@@ -8,12 +8,7 @@ source "$(dirname "$0")/settings.sh"
 need_env_file
 MIN_INSTANCES="${MIN_INSTANCES:-0}"
 
-PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
-API_BASE_URL=$(get API_BASE_URL); WEB_BASE_URL=$(get WEB_BASE_URL)
-case "$API_BASE_URL" in *localhost*|*127.0.0.1*) echo "   (ignoring local API_BASE_URL from .env)"; API_BASE_URL="";; esac
-case "$WEB_BASE_URL" in *localhost*|*127.0.0.1*) echo "   (ignoring local WEB_BASE_URL from .env)"; WEB_BASE_URL="";; esac
-API_BASE_URL=${API_BASE_URL:-"https://signalhub-api-$PROJECT_NUMBER.$REGION.run.app"}
-WEB_BASE_URL=${WEB_BASE_URL:-"https://$PROJECT_ID.web.app"}
+public_addresses
 TAG=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || date +%s)
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/signalhub/backend:$TAG-$(date +%s)"
 
