@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { ActivityChart } from '@/components/ActivityChart';
@@ -9,10 +9,11 @@ import { ItemSheet } from '@/components/ItemSheet';
 import { SignalLogo } from '@/components/SignalLogo';
 import { Button, Card, Dot, Empty, LivePill, Page, Panel, Press, Skeleton, Txt } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { useCatalog, type SignalMeta } from '@/lib/catalog';
 import { useLayout } from '@/lib/layout';
 import { useConnections, useItems } from '@/lib/live';
 import { daySummary, nextMeetings, useOverview } from '@/lib/overview';
-import { SIGNALS, SIGNAL_BY_ID, statusOf } from '@/lib/signals';
+import { statusOf } from '@/lib/signals';
 import { clock, dayName, formatLatency, plainDate, timeAgo, useNow } from '@/lib/time';
 import type { Item, Meeting } from '@/lib/types';
 import { openUrl } from '@/lib/ui';
@@ -25,6 +26,7 @@ export default function OverviewPage() {
   const router = useRouter();
   const { phone, content } = useLayout();
   const now = useNow();
+  const { signals, categories } = useCatalog();
   const { connections, ready: known, live } = useConnections(user?.uid);
   const { items, ready } = useItems(user?.uid, null, 30);
   const { data, error, reload } = useOverview(user?.uid, items);
@@ -32,12 +34,12 @@ export default function OverviewPage() {
   const [open, setOpen] = useState<Item | null>(null);
 
   const meetings = useMemo(() => nextMeetings(connections, 4, now), [connections, now]);
-  const connected = SIGNALS.filter((s) => connections[s.id]?.status === 'connected').length;
-  const problems = SIGNALS.filter((s) => statusOf(connections[s.id]).tone === 'bad');
+  const connected = signals.filter((s) => connections[s.id]?.status === 'connected').length;
+  const problems = signals.filter((s) => statusOf(connections[s.id]).tone === 'bad');
   const firstName = user?.displayName?.trim().split(/\s+/)[0];
   const hour = new Date(now).getHours();
   const greeting = `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}${firstName ? `, ${firstName}` : ''}`;
-  const calendars = connections.google_calendar?.status === 'connected' || connections.outlook_calendar?.status === 'connected';
+  const calendars = signals.some((s) => connections[s.id]?.status === 'connected' && connections[s.id]?.upcoming);
   const columns = content >= 900;
 
   const activity = data ? (
@@ -73,13 +75,13 @@ export default function OverviewPage() {
   );
 
   const next = (
-    <Panel title="Next meetings" note="From both calendars, next 7 days">
+    <Panel title="Next meetings" note="From your calendars, next 7 days">
       {!known ? (
         <Skeleton height={92} />
       ) : meetings.length ? (
         <View style={{ gap: 4 }}>{meetings.map((m, i) => <MeetingRow key={`${m.signal}${m.id}${m.start}`} meeting={m} now={now} first={i === 0} />)}</View>
       ) : (
-        <Empty icon="calendar" title={calendars ? 'No meetings ahead' : 'No calendar connected'} text={calendars ? 'The next 7 days are free in your connected calendars.' : 'Connect Google or Outlook Calendar to see what is next.'} />
+        <Empty icon="calendar" title={calendars ? 'No meetings ahead' : 'No calendar connected'} text={calendars ? 'The next 7 days are free in your connected calendars.' : 'Connect a calendar to see what is next.'} />
       )}
     </Panel>
   );
@@ -87,8 +89,8 @@ export default function OverviewPage() {
   const health = (
     <Panel title="Signal health" right={<Button small flush variant="ghost" title="Manage" onPress={() => router.navigate('/signals')} />}>
       <View style={{ gap: 11 }}>
-        {SIGNALS.map((s) => (
-          <HealthRow key={s.id} id={s.id} label={statusOf(connections[s.id])} last={connections[s.id]?.lastEventAt ? timeAgo(connections[s.id]?.lastEventAt) : null} />
+        {signals.map((s) => (
+          <HealthRow key={s.id} signal={s} label={statusOf(connections[s.id])} last={connections[s.id]?.lastEventAt ? timeAgo(connections[s.id]?.lastEventAt) : null} />
         ))}
       </View>
     </Panel>
@@ -97,13 +99,13 @@ export default function OverviewPage() {
   return (
     <Page
       title={greeting}
-      subtitle={known && data ? daySummary(data.today, connected, meetings, new Date(now)) : 'Loading your day…'}
+      subtitle={known && data ? daySummary(data.today, categories, connected, meetings, new Date(now)) : 'Loading your day…'}
       right={<LivePill live={live} />}
     >
       {known && ready && !connected && !items.length ? <Welcome onPress={() => router.navigate('/signals')} /> : null}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: phone ? 10 : 16 }}>
-        <Stat icon="radio" label="Signals connected" value={known ? `${connected} of ${SIGNALS.length}` : null} note={connected === SIGNALS.length ? 'Everything is listening' : `${SIGNALS.length - connected} more available`} onPress={() => router.navigate('/signals')} />
+        <Stat icon="radio" label="Signals connected" value={known ? `${connected} of ${signals.length}` : null} note={connected === signals.length ? 'Everything is listening' : `${signals.length - connected} more available`} onPress={() => router.navigate('/signals')} />
         <Stat icon="inbox" label="Captured today" value={data ? data.today.total.toLocaleString() : error ? '–' : null} note={data ? `${data.days.reduce((n, d) => n + d.total, 0).toLocaleString()} in the last 7 days` : ''} onPress={() => router.navigate('/feed')} />
         <Stat
           icon="zap"
@@ -163,6 +165,7 @@ function Stat({ icon, label, value, note, tone, onPress }: { icon: IconName; lab
 
 function MeetingRow({ meeting, now, first }: { meeting: Meeting; now: number; first: boolean }) {
   const { c } = useTheme();
+  const { byId } = useCatalog();
   const start = meeting.allDay ? plainDate(meeting.start) : new Date(meeting.start);
   const running = !meeting.allDay && start.getTime() <= now;
   const minutes = Math.round((start.getTime() - now) / 60_000);
@@ -177,7 +180,7 @@ function MeetingRow({ meeting, now, first }: { meeting: Meeting; now: number; fi
         <Txt v="strong" numberOfLines={1}>{meeting.title}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Txt v="caption" tone="faint" numberOfLines={1} style={{ fontWeight: '400', flexShrink: 1 }}>
-            {meeting.location || (meeting.signal ? SIGNAL_BY_ID[meeting.signal].name : '')}
+            {meeting.location || (meeting.signal && byId[meeting.signal]?.name) || ''}
           </Txt>
         </View>
       </View>
@@ -190,27 +193,28 @@ function MeetingRow({ meeting, now, first }: { meeting: Meeting; now: number; fi
   );
 }
 
-function HealthRow({ id, label, last }: { id: Item['signal']; label: ReturnType<typeof statusOf>; last: string | null }) {
+function HealthRow({ signal, label, last }: { signal: SignalMeta; label: ReturnType<typeof statusOf>; last: string | null }) {
   const { c } = useTheme();
   const color = { good: c.goodDot, warn: c.warnDot, bad: c.badDot, idle: c.borderStrong }[label.tone];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <SignalLogo signal={id} size={28} faded={label.tone === 'idle'} />
-      <Txt v="small" numberOfLines={1} style={{ flex: 1, fontWeight: '500' }}>{SIGNAL_BY_ID[id].name}</Txt>
+      <SignalLogo signal={signal.id} size={28} faded={label.tone === 'idle'} />
+      <Txt v="small" numberOfLines={1} style={{ flex: 1, fontWeight: '500' }}>{signal.name}</Txt>
       <Txt v="caption" tone={label.tone === 'bad' ? 'bad' : 'faint'} numberOfLines={1} style={{ fontWeight: '400' }}>{label.tone === 'good' ? last ?? 'Listening' : label.label}</Txt>
       <Dot color={color} />
     </View>
   );
 }
 
-function Welcome({ onPress }: { onPress: () => void }): ReactNode {
+function Welcome({ onPress }: { onPress: () => void }) {
   const { phone } = useLayout();
+  const { signals } = useCatalog();
   return (
     <Card style={{ marginBottom: 16, padding: phone ? 18 : 24, flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'flex-start' : 'center', gap: 18 }}>
       <View style={{ flex: phone ? undefined : 1 }}>
         <Txt v="heading" style={{ fontSize: 17, lineHeight: 24 }}>Connect your first signal</Txt>
         <Txt tone="muted" style={{ marginTop: 4 }}>Sign in to the apps you already use. New messages, emails, calls and events then arrive here by themselves.</Txt>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>{SIGNALS.map((s) => <SignalLogo key={s.id} signal={s.id} size={34} />)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>{signals.map((s) => <SignalLogo key={s.id} signal={s.id} size={34} />)}</View>
       </View>
       <Button title="Choose a signal" icon="plug" onPress={onPress} />
     </Card>

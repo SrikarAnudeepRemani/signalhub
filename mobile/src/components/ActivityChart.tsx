@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { useCatalog, type CategoryMeta } from '@/lib/catalog';
 import { useLayout } from '@/lib/layout';
-import { CATEGORIES } from '@/lib/signals';
 import type { Bucket } from '@/lib/types';
 import { radius, useTheme } from '@/theme';
 
@@ -13,6 +13,7 @@ import { IconButton, Panel, Press, Segmented, Txt } from './ui';
 const PLOT = 176;
 const GAP = 2; // surface colour between stacked parts, so neighbours read apart without outlines
 type Range = 'hours' | 'days';
+type Group = CategoryMeta & { color: string };
 
 /** Smallest round scale that fits: whole numbers only, because items cannot be halved. */
 export function scale(max: number): { top: number; ticks: number[] } {
@@ -27,6 +28,8 @@ const weekday = (d: Date) => d.toLocaleDateString([], { weekday: 'short' });
 export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[] }) {
   const { c } = useTheme();
   const { phone } = useLayout();
+  // Colours follow the order of the groups. More groups than colours: the rest is grey, with its name beside it.
+  const groups: Group[] = useCatalog().categories.map((k, i) => ({ ...k, color: c.series[i] ?? c.faint }));
   const [range, setRange] = useState<Range>('hours');
   const [table, setTable] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -59,7 +62,7 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
   return (
     <Panel title="Activity" right={controls}>
       {table ? (
-        <Table buckets={buckets.map((b, i) => ({ ...b, name: name(b, i) })).filter((b) => range === 'days' || b.total)} total={total} />
+        <Table groups={groups} buckets={buckets.map((b, i) => ({ ...b, name: name(b, i) })).filter((b) => range === 'days' || b.total)} total={total} />
       ) : (
         <View style={{ flexDirection: 'row' }}>
           <View style={{ width: 30, height: PLOT }}>
@@ -77,7 +80,7 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
                   <Press
                     key={b.start}
                     accessibilityRole="none"
-                    accessibilityLabel={`${name(b, i)}: ${b.total} captured${CATEGORIES.filter((k) => b.counts[k.id]).map((k) => `, ${b.counts[k.id]} ${k.label.toLowerCase()}`).join('')}`}
+                    accessibilityLabel={`${name(b, i)}: ${b.total} captured${groups.filter((k) => b.counts[k.id]).map((k) => `, ${b.counts[k.id]} ${k.label.toLowerCase()}`).join('')}`}
                     onHoverIn={() => setActive(i)}
                     onHoverOut={() => setActive((v) => (v === i ? null : v))}
                     onFocus={() => setActive(i)}
@@ -85,7 +88,7 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
                     onPress={() => setActive(i)}
                     style={() => ({ flex: 1, height: PLOT, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: shown === i ? c.sunken : 'transparent', borderTopLeftRadius: 6, borderTopRightRadius: 6, opacity: 1 })}
                   >
-                    <Bar bucket={b} top={top} />
+                    <Bar groups={groups} bucket={b} top={top} />
                   </Press>
                 ))}
               </View>
@@ -96,7 +99,7 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
                   </Txt>
                 </View>
               ) : null}
-              {shown !== null && total > 0 ? <Readout bucket={buckets[shown]} title={name(buckets[shown], shown)} at={(shown + 0.5) / buckets.length} /> : null}
+              {shown !== null && total > 0 ? <Readout groups={groups} bucket={buckets[shown]} title={name(buckets[shown], shown)} at={(shown + 0.5) / buckets.length} /> : null}
             </View>
             <View style={{ flexDirection: 'row', marginTop: 6, height: 18 }}>
               {buckets.map((b, i) => {
@@ -120,9 +123,9 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
       )}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6, marginTop: 14 }}>
-        {CATEGORIES.map((k) => (
+        {groups.map((k) => (
           <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: c.category[k.id] }} />
+            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: k.color }} />
             <Txt v="small" tone="muted">{k.label}</Txt>
             <Txt v="small" style={{ fontWeight: '600' }}>{buckets.reduce((n, b) => n + (b.counts[k.id] ?? 0), 0)}</Txt>
           </View>
@@ -132,9 +135,8 @@ export function ActivityChart({ hours, days }: { hours: Bucket[]; days: Bucket[]
   );
 }
 
-function Bar({ bucket, top }: { bucket: Bucket; top: number }) {
-  const { c } = useTheme();
-  const parts = CATEGORIES.filter((k) => bucket.counts[k.id] > 0);
+function Bar({ groups, bucket, top }: { groups: Group[]; bucket: Bucket; top: number }) {
+  const parts = groups.filter((k) => bucket.counts[k.id] > 0);
   return (
     <View style={{ width: '62%', maxWidth: 24, flexDirection: 'column-reverse', gap: GAP }}>
       {parts.map((k, i) => {
@@ -142,7 +144,7 @@ function Bar({ bucket, top }: { bucket: Bucket; top: number }) {
         return (
           <View
             key={k.id}
-            style={{ height: Math.max(3, (bucket.counts[k.id] / top) * PLOT - (end ? 0 : GAP)), backgroundColor: c.category[k.id], borderTopLeftRadius: end ? 4 : 0, borderTopRightRadius: end ? 4 : 0 }}
+            style={{ height: Math.max(3, (bucket.counts[k.id] / top) * PLOT - (end ? 0 : GAP)), backgroundColor: k.color, borderTopLeftRadius: end ? 4 : 0, borderTopRightRadius: end ? 4 : 0 }}
           />
         );
       })}
@@ -150,9 +152,9 @@ function Bar({ bucket, top }: { bucket: Bucket; top: number }) {
   );
 }
 
-function Readout({ bucket, title, at }: { bucket: Bucket; title: string; at: number }) {
+function Readout({ groups, bucket, title, at }: { groups: Group[]; bucket: Bucket; title: string; at: number }) {
   const { c } = useTheme();
-  const parts = CATEGORIES.filter((k) => bucket.counts[k.id] > 0);
+  const parts = groups.filter((k) => bucket.counts[k.id] > 0);
   // Beside the bar, on whichever half has room
   const side = at < 0.5 ? { left: `${Math.min(at * 100 + 4, 60)}%` as const } : { right: `${Math.min((1 - at) * 100 + 4, 60)}%` as const };
   return (
@@ -161,7 +163,7 @@ function Readout({ bucket, title, at }: { bucket: Bucket; title: string; at: num
       <Txt v="heading" style={{ marginTop: 2 }}>{bucket.total} captured</Txt>
       {parts.map((k) => (
         <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-          <View style={{ width: 10, height: 3, borderRadius: 2, backgroundColor: c.category[k.id] }} />
+          <View style={{ width: 10, height: 3, borderRadius: 2, backgroundColor: k.color }} />
           <Txt v="small" style={{ fontWeight: '600' }}>{bucket.counts[k.id]}</Txt>
           <Txt v="small" tone="muted">{k.label}</Txt>
         </View>
@@ -170,9 +172,8 @@ function Readout({ bucket, title, at }: { bucket: Bucket; title: string; at: num
   );
 }
 
-function Table({ buckets, total }: { buckets: (Bucket & { name: string })[]; total: number }) {
+function Table({ groups, buckets, total }: { groups: Group[]; buckets: (Bucket & { name: string })[]; total: number }) {
   const { c } = useTheme();
-  const short = { messaging: 'Msgs', email: 'Email', voice: 'Calls', calendar: 'Cal.' };
   const row = (key: string, cells: string[], head = false) => (
     <View key={key} accessibilityRole={head ? 'header' : undefined} style={{ flexDirection: 'row', paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border }}>
       {cells.map((cell, i) => (
@@ -182,8 +183,8 @@ function Table({ buckets, total }: { buckets: (Bucket & { name: string })[]; tot
   );
   return (
     <View style={{ minHeight: PLOT + 24 }}>
-      {row('head', ['Time', ...CATEGORIES.map((k) => short[k.id]), 'Total'], true)}
-      {buckets.map((b) => row(b.start, [b.name, ...CATEGORIES.map((k) => String(b.counts[k.id] ?? 0)), String(b.total)]))}
+      {row('head', ['Time', ...groups.map((k) => k.short), 'Total'], true)}
+      {buckets.map((b) => row(b.start, [b.name, ...groups.map((k) => String(b.counts[k.id] ?? 0)), String(b.total)]))}
       {total === 0 ? <Txt v="small" tone="muted" style={{ paddingVertical: 14 }}>Nothing captured in this period.</Txt> : null}
     </View>
   );

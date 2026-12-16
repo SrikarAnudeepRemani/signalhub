@@ -1,7 +1,8 @@
 import { View } from 'react-native';
 
+import type { SignalMeta } from '@/lib/catalog';
 import { useLayout } from '@/lib/layout';
-import { captureMode, statusOf, type SignalMeta } from '@/lib/signals';
+import { captureMode, statusOf } from '@/lib/signals';
 import { formatLatency, timeAgo } from '@/lib/time';
 import type { Connection } from '@/lib/types';
 import { radius, useTheme } from '@/theme';
@@ -33,11 +34,11 @@ export function SignalCard({ meta, connection, busy, syncing, elsewhere, onConne
   const about = (
     <>
       <Txt v="heading">{meta.name}</Txt>
-      <Txt v="small" tone="muted" numberOfLines={2} style={{ marginTop: 1 }}>{connected && connection?.accountLabel ? connection.accountLabel : meta.blurb}</Txt>
+      <Txt v="small" tone="muted" numberOfLines={2} style={{ marginTop: 1 }}>{connected && connection?.accountLabel ? connection.accountLabel : meta.description}</Txt>
     </>
   );
   return (
-    <Card style={{ padding: 16, flexGrow: 1, flexShrink: 1, flexBasis: phone ? 'auto' : 0 }}>
+    <Card style={{ padding: 16, flexGrow: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <SignalLogo signal={meta.id} size={44} />
         {phone ? <View style={{ flex: 1 }}>{about}</View> : null}

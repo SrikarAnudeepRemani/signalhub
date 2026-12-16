@@ -5,14 +5,14 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { api, errorMessage } from './api';
-import { CATEGORIES } from './signals';
+import type { CategoryMeta } from './catalog';
 import { clock, dayName, plainDate, toDate } from './time';
-import type { Bucket, Connection, Item, Meeting, Overview, SignalId } from './types';
+import type { Bucket, Connections, Item, Meeting, Overview } from './types';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-const emptyBucket = (start: number): Bucket => ({ start: new Date(start).toISOString(), total: 0, counts: { messaging: 0, email: 0, voice: 0, calendar: 0 } });
+const emptyBucket = (start: number): Bucket => ({ start: new Date(start).toISOString(), total: 0, counts: {} });
 
 function count(buckets: Bucket[], index: number, item: Item) {
   const b = buckets[index];
@@ -81,8 +81,8 @@ export function useOverview(uid: string | undefined, items: Item[]) {
   return { data, error, reload: load };
 }
 
-/** Both calendars in one list: finished meetings removed, the same meeting in two calendars shown once. */
-export function nextMeetings(connections: Partial<Record<SignalId, Connection>>, limit = 5, now = Date.now()): Meeting[] {
+/** All calendars in one list: finished meetings removed, the same meeting in two calendars shown once. */
+export function nextMeetings(connections: Connections, limit = 5, now = Date.now()): Meeting[] {
   const found: { at: number; meeting: Meeting }[] = [];
   for (const connection of Object.values(connections)) {
     if (connection?.status !== 'connected') continue;
@@ -101,14 +101,12 @@ export function nextMeetings(connections: Partial<Record<SignalId, Connection>>,
   return [...unique.values()].slice(0, limit);
 }
 
-const NOUN = { messaging: ['message', 'messages'], email: ['email', 'emails'], voice: ['call or note', 'calls and notes'], calendar: ['calendar update', 'calendar updates'] };
-
 /** One plain sentence about today, built from the same numbers the page shows. */
-export function daySummary(today: Overview['today'], connected: number, meetings: Meeting[], now = new Date()): string {
+export function daySummary(today: Overview['today'], categories: CategoryMeta[], connected: number, meetings: Meeting[], now = new Date()): string {
   if (!connected && !today.total) return 'Connect your first signal to start capturing.';
-  const parts = CATEGORIES.flatMap(({ id }) => {
+  const parts = categories.flatMap(({ id, one, many }) => {
     const n = today.categories[id] ?? 0;
-    return n ? [`${n} ${NOUN[id][n === 1 ? 0 : 1]}`] : [];
+    return n ? [`${n} ${n === 1 ? one : many}`] : [];
   });
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   let text = list ? `Today so far: ${list}.` : `Nothing new yet today. ${connected} ${connected === 1 ? 'signal is' : 'signals are'} listening.`;

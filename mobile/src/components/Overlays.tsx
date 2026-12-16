@@ -1,10 +1,9 @@
 // The app's own questions and short messages. Opened from anywhere with confirmAction() and notify().
-import { useSyncExternalStore } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLayout } from '@/lib/layout';
-import { dismissToast, overlayStore } from '@/lib/ui';
+import { dismissToast, useOverlays } from '@/lib/ui';
 import { radius, useTheme } from '@/theme';
 
 import { Icon } from './Icon';
@@ -14,7 +13,7 @@ export function Overlays() {
   const { c } = useTheme();
   const { phone } = useLayout();
   const insets = useSafeAreaInsets();
-  const { dialog, toasts } = useSyncExternalStore(overlayStore.subscribe, overlayStore.get, overlayStore.get);
+  const { dialog, toasts } = useOverlays();
   return (
     <>
       <Modal visible={!!dialog} transparent animationType="fade" statusBarTranslucent onRequestClose={() => dialog?.answer(false)}>

@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 
+import { useCatalog } from '@/lib/catalog';
 import { headline, preview } from '@/lib/items';
 import { useReducedMotion } from '@/lib/motion';
-import { SIGNAL_BY_ID } from '@/lib/signals';
 import { clock, formatLatency, timeAgo, toDate } from '@/lib/time';
 import type { Item } from '@/lib/types';
 import { radius, useTheme } from '@/theme';
@@ -52,6 +52,7 @@ type Props = { item: Item; fresh?: boolean; selected?: boolean; onPress: () => v
 
 export function ItemRow({ item, fresh, selected, onPress, relative, last }: Props) {
   const { c } = useTheme();
+  const { byId } = useCatalog();
   const still = useReducedMotion();
   const enter = useRef(new Animated.Value(fresh && !still ? 0 : 1)).current;
   const glow = useRef(new Animated.Value(0)).current;
@@ -74,7 +75,7 @@ export function ItemRow({ item, fresh, selected, onPress, relative, last }: Prop
     <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }] }}>
       <Press
         onPress={onPress}
-        accessibilityLabel={`${SIGNAL_BY_ID[item.signal]?.name}: ${headline(item)}, ${timeAgo(item.occurredAt)}`}
+        accessibilityLabel={`${byId[item.signal]?.name}: ${headline(item)}, ${timeAgo(item.occurredAt)}`}
         accessibilityState={{ selected: !!selected }}
         style={({ hovered, pressed }) => ({
           flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: radius.md, overflow: 'hidden',

@@ -1,7 +1,7 @@
 import { Platform, ScrollView, View } from 'react-native';
 
+import { useCatalog } from '@/lib/catalog';
 import { KIND_LABEL, bodyOf, callLength, headline, sender, textOf } from '@/lib/items';
-import { SIGNAL_BY_ID } from '@/lib/signals';
 import { clock, dayName, formatLatency, timeRange, toDate } from '@/lib/time';
 import type { Item } from '@/lib/types';
 import { openUrl } from '@/lib/ui';
@@ -14,12 +14,12 @@ import { Button, Txt } from './ui';
 /** Everything known about one item. Used beside the list on a computer and as a sheet on a phone. */
 export function ItemDetails({ item }: { item: Item }) {
   const { c } = useTheme();
-  const meta = SIGNAL_BY_ID[item.signal];
+  const meta = useCatalog().byId[item.signal];
   const at = toDate(item.occurredAt);
   const captured = toDate(item.capturedAt);
   const speed = item.backfill ? null : formatLatency(item.latencyMs);
   const body = bodyOf(item);
-  const join = textOf(item.metadata?.joinUrl) ?? textOf(item.metadata?.meetLink);
+  const join = textOf(item.metadata?.joinUrl);
   const moment = (d: Date | null) => (d ? `${dayName(d)} at ${clock(d)}` : '');
 
   const rows: [IconName, string, string | null][] = [

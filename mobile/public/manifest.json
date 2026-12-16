@@ -1,7 +1,7 @@
 {
   "name": "SignalHub",
   "short_name": "SignalHub",
-  "description": "Messages, emails, calls and meetings from eight apps in one live feed.",
+  "description": "Messages, emails, calls and meetings from all your apps in one live feed.",
   "start_url": "/",
   "id": "/",
   "display": "standalone",

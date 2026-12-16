@@ -6,9 +6,8 @@ import { Platform, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Notice } from '@/components/Notice';
 import { SignalLogo } from '@/components/SignalLogo';
+import { useCatalog } from '@/lib/catalog';
 import { notifyTeamsAuth } from '@/lib/platform/teams';
-import { SIGNAL_BY_ID } from '@/lib/signals';
-import type { SignalId } from '@/lib/types';
 import { useTheme } from '@/theme';
 
 export default function Connected() {
@@ -16,7 +15,7 @@ export default function Connected() {
   const { c } = useTheme();
   const router = useRouter();
   const ok = status === 'connected';
-  const meta = signal ? SIGNAL_BY_ID[signal as SignalId] : undefined;
+  const meta = useCatalog().byId[signal ?? ''];
   const popup = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.opener;
 
   useEffect(() => {

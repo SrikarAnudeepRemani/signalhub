@@ -1,4 +1,4 @@
-// Android voice notes: on-device speech-to-text -> /v1/ingest/device (signal "android").
+// Android voice notes: the phone turns speech into text, the text is sent like a call (lib/android.ts).
 import { useState } from 'react';
 import { View } from 'react-native';
 
