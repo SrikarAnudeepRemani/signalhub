@@ -27,6 +27,33 @@ export type Connection = {
   avgLatencyMs?: number | null;
   lastError?: string | null;
   notice?: string | null;
+  /** Calendars only: the next meetings, refreshed by the backend. */
+  upcoming?: Meeting[] | null;
+};
+
+/** Timed meetings use UTC ISO text. All-day ones use plain dates, and their end date is exclusive. */
+export type Meeting = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location?: string | null;
+  joinUrl?: string | null;
+  url?: string | null;
+  signal?: SignalId;
+};
+
+export type Bucket = { start: string; total: number; counts: Record<Category, number> };
+
+/** GET /v1/overview */
+export type Overview = {
+  generatedAt: string;
+  today: { total: number; categories: Partial<Record<Category, number>>; signals: Partial<Record<SignalId, number>> };
+  capture: { typicalMs: number | null; samples: number };
+  hours: Bucket[];
+  days: Bucket[];
+  capped: boolean;
 };
 
 /** users/{uid}/items/{itemId} */
@@ -38,8 +65,8 @@ export type Item = {
   title: string;
   body: string;
   actor?: { name?: string | null; address?: string | null } | null;
-  occurredAt: Timestamp;
-  capturedAt: Timestamp;
+  occurredAt: Timestamp | string;
+  capturedAt: Timestamp | string;
   latencyMs?: number | null;
   backfill?: boolean;
   sourceUrl?: string | null;

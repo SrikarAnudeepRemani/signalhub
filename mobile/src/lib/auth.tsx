@@ -1,7 +1,7 @@
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { api } from './api';
+import { api, errorMessage } from './api';
 import { auth } from './firebase';
 
 type AuthState = { user: User | null; loading: boolean };
@@ -24,4 +24,19 @@ export async function register(email: string, password: string, displayName: str
 export const signIn = (email: string, password: string) =>
   signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
 
+export const resetPassword = (email: string) => sendPasswordResetEmail(auth, email.trim().toLowerCase());
+
 export const signOutUser = () => signOut(auth);
+
+const AUTH_ERRORS: Record<string, string> = {
+  'auth/invalid-credential': 'The email or password is not right.',
+  'auth/invalid-email': 'This does not look like an email address.',
+  'auth/user-disabled': 'This account is switched off.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes, or set a new password.',
+  'auth/network-request-failed': 'There is no connection. Check your internet and try again.',
+};
+
+export function authErrorMessage(e: unknown): string {
+  const code = (e as { code?: string } | null)?.code ?? '';
+  return AUTH_ERRORS[code] ?? errorMessage(e);
+}

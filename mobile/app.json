@@ -3,11 +3,11 @@
     "name": "SignalHub",
     "slug": "signalhub",
     "scheme": "signalhub",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "1.1.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B1020",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F5F7FA",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.signalhub.app",
@@ -15,8 +15,9 @@
     },
     "android": {
       "package": "com.signalhub.app",
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#0B1020",
+        "backgroundColor": "#0F1F3D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,12 +29,22 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "name": "SignalHub",
-      "themeColor": "#0B1020"
+      "themeColor": "#F5F7FA"
     },
     "plugins": [
       "expo-router",
       "expo-web-browser",
       "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 112,
+          "backgroundColor": "#F5F7FA",
+          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#0B1220" }
+        }
+      ],
       [
         "expo-speech-recognition",
         {

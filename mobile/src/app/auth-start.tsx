@@ -1,9 +1,9 @@
 // Teams auth popups must start on our own domain; this page forwards to the provider's sign-in page.
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform } from 'react-native';
 
-import { colors } from '@/theme';
+import { Notice } from '@/components/Notice';
 
 const ALLOWED = ['https://slack.com/', 'https://login.microsoftonline.com/', 'https://accounts.google.com/'];
 
@@ -15,9 +15,5 @@ export default function AuthStart() {
     if (Platform.OS === 'web' && allowed && u) window.location.replace(u);
   }, [allowed, u]);
 
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
-      <Text style={{ color: colors.muted }}>{allowed ? 'Redirecting to sign-in…' : 'Invalid sign-in link.'}</Text>
-    </View>
-  );
+  return <Notice title={allowed ? 'Opening the sign-in page…' : 'This sign-in link is not valid'} busy={allowed} />;
 }
