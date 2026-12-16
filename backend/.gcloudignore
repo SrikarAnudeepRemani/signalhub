@@ -1,0 +1,11 @@
+# What `gcloud builds submit` must NOT upload (.dockerignore only applies later, inside the build)
+.gcloudignore
+.git
+.env
+.env.*
+.venv/
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
