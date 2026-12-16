@@ -1,0 +1,14 @@
+{
+  "name": "signalhub",
+  "displayName": "SignalHub",
+  "datasourceCategory": "UNCATEGORIZED",
+  "urlRegex": ".*",
+  "isUserReferencedByEmail": true,
+  "objectDefinitions": [
+    { "name": "message", "displayLabel": "Message" },
+    { "name": "email", "displayLabel": "Email" },
+    { "name": "event", "displayLabel": "Calendar event" },
+    { "name": "voice_note", "displayLabel": "Voice note" },
+    { "name": "call", "displayLabel": "Phone call" }
+  ]
+}

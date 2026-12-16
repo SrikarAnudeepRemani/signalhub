@@ -1,0 +1,34 @@
+# Builds the sideloadable Android APK in Cloud Build (no Expo account, no local Android SDK).
+# Usage:  gcloud builds submit mobile --config infra/android-build.yaml --project $PROJECT_ID
+# Output: gs://<PROJECT_ID>_cloudbuild/apk/signalhub.apk
+# The APK uses the template's debug signing key: fine for a demo sideload, not for a store release.
+#
+# Memory: every C++ module starts one compiler per CPU, so 8 CPUs with 8 GB froze the build. This uses the
+# 32 GB machine but shows the build only 16 CPUs and 3 parallel tasks. Cost: about $0.06 per minute.
+steps:
+  - id: apk
+    name: reactnativecommunity/react-native-android:latest
+    env: ["CI=1", "EXPO_NO_TELEMETRY=1"]
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      node -v; java -version 2>&1 | head -1; free -g | head -2
+      npm ci --no-audit --no-fund
+      npx expo prebuild --platform android --no-install
+      cd android
+      # log free memory every 30 s, so a slow build can be explained
+      ( while sleep 30; do echo "[memory] $(free -m | awk '/Mem/ {print $7}') MB available"; done ) &
+      watcher=$!
+      taskset -c 0-15 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+        --no-daemon --console=plain --max-workers=3 \
+        -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" -Pkotlin.daemon.jvmargs=-Xmx4g
+      kill "$watcher"
+      cp app/build/outputs/apk/release/app-release.apk /workspace/signalhub.apk
+      ls -lh /workspace/signalhub.apk
+artifacts:
+  objects:
+    location: gs://${PROJECT_ID}_cloudbuild/apk/
+    paths: ["signalhub.apk"]
+options:
+  machineType: E2_HIGHCPU_32
+timeout: 2400s
