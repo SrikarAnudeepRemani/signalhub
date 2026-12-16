@@ -18,7 +18,9 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
   - App Engine: legacy.
   - A Compute Engine VM: patching and uptime become our job.
 - **Consequences:**
-  - Python cold starts take about 2 s. We mitigate them with Pub/Sub, so webhooks reply fast, plus startup CPU boost and `min-instances=1` on demo day.
+  - A sleeping API needs about 10 s to start (measured). Nothing is lost, because the providers send a notification
+    again, but the first item after a quiet time comes late. `min-instances=1` avoids that and costs about $0.32 a day.
+  - The worker starts in about 5 s, and the job that runs every minute keeps it awake.
 
 ## ADR-002 · Firestore as the central store
 - **Decision:**

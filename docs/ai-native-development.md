@@ -42,6 +42,9 @@ documents. A person set the goals, made the decisions, owned the accounts and ap
 | The Teams bot trusted an email address that nobody had checked | Planning the last step | It compares the Microsoft account itself |
 | When two people connected the same Slack workspace, only one of them got each message | `/code-review` | Everyone in the conversation gets it |
 | The mail library accepted any server certificate | `/code-review` | Only valid ones |
+| The website labelled the Siri shortcut as a web page, so Safari showed unreadable text | The first click by a person | It downloads, checked with Safari's engine |
+| When the job that runs every minute started late, the next one skipped its check. An email took up to two minutes | Real emails and the server's log | Every minute, with a test |
+| The bot's first message loaded a large library, and the worker did nothing else for 15 s | The first real Slack message of the day | Two plain requests, with a test |
 
 The lesson: an AI assistant sounds equally sure when it is right and when it is wrong. Tests, real accounts, direct
 questions and a separate review found the mistakes.
@@ -57,7 +60,7 @@ Every fix came with a test that fails on the old code. The results are in the co
 [pull request 3](https://github.com/SrikarAnudeepRemani/signalhub/pull/3).
 
 ## What guards the code now
-- Almost 100 backend tests: webhook signatures, replayed events, sign-in attempts, revoked access, the user limit,
+- About 100 backend tests: webhook signatures, replayed events, sign-in attempts, revoked access, the user limit,
   retention, the Teams bot and the MCP server.
 - A test that fails when shared code names a signal, when the app's copy of the list is out of date, or when an
   address of one deployment is written into the code.

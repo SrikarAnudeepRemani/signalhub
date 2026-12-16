@@ -14,6 +14,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
+# The base image ships Python's own library without compiled files. Compile it once here, not at every start.
+RUN python -m compileall -q -x site-packages /usr/local/lib/python3.12 app
 RUN useradd --create-home --uid 1000 app && chown -R app /srv
 USER app
 
