@@ -68,7 +68,7 @@ erDiagram
     map subscription "graph id + clientState | google channel"
   }
   ROUTES {
-    string key PK "graph:subId | gcal:channelId | slack:team:user | tok:sha256 | oauth:nonce"
+    string key PK "graph:subId | gcal:channelId | slack:team:person:uid | tok:sha256 | oauth:nonce"
     string uid
     string signal
     string type
@@ -81,7 +81,7 @@ erDiagram
 | `users/{uid}/connections/{signal}` | API + worker | owner reads, **live** | Status of each signal. The document id is the signal id |
 | `users/{uid}/items/{itemId}` | worker | owner reads, **live** | Captured items. Firestore deletes them after `expireAt` |
 | `secrets/{uid}_{signal}` | API + worker | **none** | KMS ciphertext + sync cursor + subscription |
-| `routes/{key}` | API + worker | **none** | O(1) lookups: webhook → user, token hash → user, OAuth state |
+| `routes/{key}` | API + worker | **none** | Lookups by key: webhook → user, token hash → user, OAuth state. The keys of one Slack workspace start alike, so the worker finds everyone who connected it |
 | `teams_refs/{uid}` | API (bot) | **none** | Conversation reference for proactive messages |
 | `audit/{autoId}` | API + worker | **none** | Connect / disconnect / delete trail |
 | `meta/stats` | API (transaction) | **none** | `userCount`, for the limit in `MAX_USERS` (100) |

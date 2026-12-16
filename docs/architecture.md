@@ -49,7 +49,7 @@ Connector                  one signal: info, setup(), sync(), handle(), disconne
 | Slack | OAuth | the event is the item | none |
 | Microsoft Teams | OAuth + Push (Microsoft) | one subscription for all chats of the user | time of the last message |
 | Outlook Mail | GraphDelta | Graph subscription | `deltaLink` |
-| Outlook Calendar | Calendar + GraphDelta | Graph subscription | `deltaLink` |
+| Outlook Calendar | Calendar + GraphDelta | Graph subscription | `deltaLink`, and the end of its one-year window |
 | Google Calendar | Calendar + OAuth + Push | Google channel | `syncToken` |
 | Apple Mail | form with app password | none, checked every minute | last message number |
 | Apple Siri, Google Android | Device | the request is the item | none |
@@ -99,6 +99,10 @@ sequenceDiagram
 Siri and Android send the item itself to `/v1/ingest/device` with a key that belongs to one signal. From Pub/Sub on,
 the path is the same.
 
+**Several people in one Slack workspace.** Slack sends a message once and names only one of the people who connected.
+The worker asks Slack who is in that conversation and passes the message on to the others who connected. It asks every
+time, so nobody gets messages from a conversation they have left.
+
 ## What happens when something fails
 | Problem | Answer |
 |---|---|
@@ -108,6 +112,8 @@ the path is the same.
 | A subscription is about to expire | The renew job looks every 15 minutes |
 | A person removed the access | The status becomes "Needs attention", with a button to reconnect |
 | An event keeps failing | After 5 tries it goes to the dead-letter topic |
+| The database is busy for a moment | Items are saved before the new position, so the next try finds them again |
+| A sign-in is started and not finished | The signal that is already connected keeps working |
 | The provider refuses live notifications | That connection is checked every minute |
 
 ## Security
@@ -117,6 +123,9 @@ the path is the same.
 - **Server keys:** in Secret Manager. The server does not start on Cloud Run with the public test key.
 - **Worker:** only Pub/Sub and the scheduler can call it.
 - **Least access:** read-only permissions at the providers, and only the needed roles for each service account.
+- **Mail servers** have to show a valid certificate before a password is sent, and may not be inside our own network.
+- **Known limit:** a sign-in link works for anyone who opens it within 15 minutes. Before real use, a page before the
+  sign-in should say which SignalHub account it belongs to.
 
 ## Cost
 Calculated from list prices for 100 users with every signal connected: about **$13 a month**. The largest part is
@@ -126,5 +135,4 @@ costs nothing when idle and live updates are small reads. A warm server for a de
 ## Growing beyond 100 users
 - Cloud Run adds instances by itself. `max-instances=3` is only a cost guard.
 - All data is stored per user, and every query is per user, so there is no shared bottleneck.
-- Next steps: keep one open connection per mailbox instead of checking every minute (IMAP IDLE), and send one Slack
-  event to several users of the same workspace.
+- Next step: keep one open connection per mailbox instead of checking every minute (IMAP IDLE).

@@ -1,7 +1,7 @@
 """What happens after new items are stored: today, the message from the Teams bot.
 
-More consumers (for example Glean's search, see glean/index_items.py) belong here too. Kept as an in-process hook for the MVP; at scale this becomes a second Pub/Sub topic
-("items-captured") with one subscription per consumer.
+More consumers (for example Glean's search, see glean/index_items.py) belong here too. Kept as an in-process hook for
+the MVP; at scale this becomes a second Pub/Sub topic ("items-captured") with one subscription per consumer.
 """
 
 from __future__ import annotations

@@ -80,14 +80,20 @@ async def test_slack_message_reaches_everyone_in_the_conversation(client, ctx, m
     mock_http.post("https://slack.com/api/conversations.members").mock(side_effect=members)
     mock_http.post("https://slack.com/api/conversations.info").mock(side_effect=conversation)
     mock_http.post("https://slack.com/api/users.info").mock(side_effect=person)
-    body = json.dumps({
-        "type": "event_callback", "team_id": "T1", "event_id": "Ev2", "authorizations": [{"team_id": "T1", "user_id": "U1"}],
-        "event": {"type": "message", "channel": "D1", "channel_type": "im", "user": "U2", "text": "Lunch?", "ts": f"{time.time():.6f}"},
-    }).encode()
-    for _ in range(2):
-        assert (await client.post("/webhooks/slack", content=body, headers=slack_headers(body))).status_code == 200
+
+    async def arrives(text: str, ts: float, **extra):
+        body = json.dumps({
+            "type": "event_callback", "team_id": "T1", "event_id": "Ev2", "authorizations": [{"team_id": "T1", "user_id": "U1"}],
+            "event": {"type": "message", "channel": "D1", "channel_type": "im", "user": "U2", "text": text, "ts": f"{ts:.6f}", **extra},
+        }).encode()
+        for _ in range(2):  # Slack may send it again
+            assert (await client.post("/webhooks/slack", content=body, headers=slack_headers(body))).status_code == 200
+
+    await arrives("Lunch?", time.time())
     titles = {uid: [i["title"] for i in await items_for(uid)] for uid in ("u1", "u2", "u3", "u4", "u5")}
     assert titles == {"u1": ["DM with Priya"], "u2": ["DM with Sam"], "u3": [], "u4": ["DM with Priya"], "u5": []}
+    await arrives("Only you can see this", time.time() + 1, is_ephemeral=True)
+    assert [len(await items_for(uid)) for uid in ("u1", "u2", "u4")] == [2, 1, 1]
 
 
 async def test_disconnecting_slack_leaves_other_users_of_that_account_alone(ctx, mock_http):

@@ -39,12 +39,25 @@ documents. A person set the goals, made the decisions, owned the accounts and ap
 | The setting for how long items are kept did nothing | Reading the code for that question | It works, with a test |
 | Teams was planned as a check every minute | A test with a real account | Live notifications, with the check as fallback |
 | A failed deployment looked like a success, because only the end of its output was read | The live check did not find the new feature | The script's result is checked, and the live check runs after every deployment |
+| The Teams bot trusted an email address that nobody had checked | Planning the last step | It compares the Microsoft account itself |
+| When two people connected the same Slack workspace, only one of them got each message | `/code-review` | Everyone in the conversation gets it |
+| The mail library accepted any server certificate | `/code-review` | Only valid ones |
 
-The lesson: an AI assistant sounds equally sure when it is right and when it is wrong. Tests, real accounts and
-direct questions found the mistakes, not a second read of its own text.
+The lesson: an AI assistant sounds equally sure when it is right and when it is wrong. Tests, real accounts, direct
+questions and a separate review found the mistakes.
+
+## The code review in numbers
+| Check | Scope | Result |
+|---|---|---|
+| `/code-review` | All server code | 10 findings, all real: lost items, stopped signals and one missing certificate check. All fixed |
+| `/security-review` | The changes of pull request 3 | No serious finding |
+| Automatic tests | Every pull request | Must pass before a person merges |
+
+Every fix came with a test that fails on the old code. The results are in the comments of
+[pull request 3](https://github.com/SrikarAnudeepRemani/signalhub/pull/3).
 
 ## What guards the code now
-- More than 70 backend tests: webhook signatures, replayed events, sign-in attempts, revoked access, the user limit,
+- Almost 100 backend tests: webhook signatures, replayed events, sign-in attempts, revoked access, the user limit,
   retention, the Teams bot and the MCP server.
 - A test that fails when shared code names a signal, when the app's copy of the list is out of date, or when an
   address of one deployment is written into the code.

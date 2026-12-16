@@ -205,7 +205,7 @@ class SlackConnector(OAuthConnector):
             return []
         client, creds = SlackClient(ctx, rec), rec.credentials
         channel, ts = ev.get("channel"), ev["ts"]
-        if not payload.get("passedOn"):
+        if not payload.get("passedOn") and not ev.get("is_ephemeral"):  # ephemeral: only this person can see it
             await self._pass_on(ctx, client, payload, channel)
         team = payload.get("team_id") or creds.get("team_id")
         author = await self._person(client, ev.get("user")) or (ev.get("bot_profile") or {}).get("name")
