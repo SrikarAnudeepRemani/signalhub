@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from app.api import teams_bot
 from app.core.services import connections, users
+from app.core.util import utcnow
 from tests.helpers import seed_connection
 
 MINE, OTHER = "00000000-aaaa-4000-8000-000000000001", "00000000-bbbb-4000-8000-000000000002"
@@ -25,6 +26,26 @@ async def ask(text: str, *, email: str | None, account_id: str | None, member=No
     api = SimpleNamespace(conversations=SimpleNamespace(members=lambda _c: SimpleNamespace(get=get)))
     await teams_bot.handle_message(SimpleNamespace(activity=activity, send=send, api=api))
     return sent[-1]
+
+
+async def test_one_greeting_when_teams_reports_the_installation_twice(ctx):
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    for chat in ("c-install", "c-install", "c-other"):
+        await teams_bot.welcome(SimpleNamespace(activity=SimpleNamespace(conversation=SimpleNamespace(id=chat)), send=send))
+    assert len(sent) == 2 and "SignalHub commands" in sent[0]
+
+
+def test_status_reads_like_a_sentence():
+    rows = [
+        {"name": "Slack", "status": "connected", "accountLabel": "Team", "itemCount": 1, "lastEventAt": utcnow(), "avgLatencyMs": 1300},
+        {"name": "Teams", "status": "connected", "accountLabel": "me@contoso.com", "itemCount": 0},
+    ]
+    text = teams_bot.render_status(rows)
+    assert "Team · 1 item · last 0s ago · captured in 1.3 s" in text and "me@contoso.com · nothing captured yet" in text
 
 
 async def test_an_unknown_person_is_sent_to_the_tab(ctx):

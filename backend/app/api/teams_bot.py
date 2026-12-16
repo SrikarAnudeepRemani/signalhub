@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -40,6 +41,8 @@ HELP = (
     "Open the **SignalHub** tab for the full dashboard."
 )
 _AT = re.compile(r"<at>.*?</at>", re.I)
+_GREET_AGAIN_SECONDS = 600
+_greeted: dict[str, float] = {}  # conversation -> when
 
 
 def ago(value) -> str:
@@ -60,9 +63,13 @@ def render_status(rows: list[dict]) -> str:
     for r in rows:
         icon = STATUS_ICONS.get(r["status"], "⚪")
         if r["status"] == "connected":
-            extra = f"{r.get('accountLabel') or ''} · {r.get('itemCount', 0)} items · last {ago(r.get('lastEventAt'))}"
+            count = r.get("itemCount") or 0
+            facts = [r.get("accountLabel"), f"{count} item{'' if count == 1 else 's'}" if count else "nothing captured yet"]
+            if count and r.get("lastEventAt"):
+                facts.append(f"last {ago(r['lastEventAt'])}")
             if r.get("avgLatencyMs") is not None:
-                extra += f" · ~{r['avgLatencyMs'] / 1000:.1f}s latency"
+                facts.append(f"captured in {r['avgLatencyMs'] / 1000:.1f} s")
+            extra = " · ".join(f for f in facts if f)
         elif r["status"] == "error":
             extra = r.get("lastError") or "needs attention"
         else:
@@ -189,6 +196,15 @@ async def handle_message(ctx) -> None:
         await ctx.send(f"⚠️ {e.message}")
 
 
+async def welcome(ctx) -> None:
+    """Teams can report one installation twice, a few seconds apart."""
+    chat, now = ctx.activity.conversation.id, time.monotonic()
+    if now - _greeted.get(chat, -_GREET_AGAIN_SECONDS) < _GREET_AGAIN_SECONDS:
+        return
+    _greeted[chat] = now
+    await ctx.send(f"👋 Hi! I'm **SignalHub**. I bring {names()} into one place.\n\n{HELP}")
+
+
 def attach_teams_bot(app: FastAPI):
     """Create the Teams App bound to our FastAPI app (route registered on initialize())."""
     s = get_settings()
@@ -210,6 +226,6 @@ def attach_teams_bot(app: FastAPI):
 
     @teams.on_install_add
     async def _on_install(ctx) -> None:
-        await ctx.send(f"👋 Hi! I'm **SignalHub**. I bring {names()} into one place.\n\n{HELP}")
+        await welcome(ctx)
 
     return teams
