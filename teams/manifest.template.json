@@ -1,7 +1,7 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
   "manifestVersion": "1.19",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "id": "{{TEAMS_APP_ID}}",
   "developer": {
     "name": "SignalHub",
@@ -11,11 +11,11 @@
   },
   "name": { "short": "SignalHub", "full": "SignalHub - all your signals in one place" },
   "description": {
-    "short": "Slack, Teams, email, calendar, Siri and Android signals in one live feed.",
-    "full": "SignalHub captures information from 8 enterprise and personal signals (Slack, Microsoft Teams, Outlook Mail, Apple Mail, Apple Siri, Google Android, Google Calendar and Outlook Calendar) in near real time. Connect or disconnect signals, watch live status and browse everything captured, right inside Microsoft Teams with no mobile app required."
+    "short": "Every message, email, call and meeting in one live feed.",
+    "full": "SignalHub captures what is new in {{SIGNALS}}, in near real time. Connect or disconnect each signal, see its status and browse everything captured, right inside Microsoft Teams. No mobile app needed."
   },
   "icons": { "color": "color.png", "outline": "outline.png" },
-  "accentColor": "#6366F1",
+  "accentColor": "#12284C",
   "staticTabs": [
     {
       "entityId": "signalhub",
@@ -37,11 +37,13 @@
         {
           "scopes": ["personal"],
           "commands": [
-            { "title": "status", "description": "Connection status of your 8 signals" },
-            { "title": "recent", "description": "Latest captured items, e.g. 'recent slack'" },
+            { "title": "today", "description": "Summary of the day and your next meetings" },
+            { "title": "status", "description": "Connection status of your signals" },
+            { "title": "recent", "description": "Latest captured items. Add a signal's name to see only that one" },
             { "title": "search", "description": "Search everything captured, e.g. 'search budget'" },
-            { "title": "connect", "description": "Get a sign-in link, e.g. 'connect outlook_mail'" },
-            { "title": "disconnect", "description": "Stop capture for a signal" },
+            { "title": "connect", "description": "Get a sign-in link. Add the signal's name" },
+            { "title": "disconnect", "description": "Stop the capture of a signal. Add its name" },
+            { "title": "notify", "description": "'notify on' or 'notify off': a message here when something is captured" },
             { "title": "help", "description": "Show all commands" }
           ]
         }

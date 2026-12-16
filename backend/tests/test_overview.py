@@ -162,7 +162,7 @@ async def test_bot_today_and_notify_switch(ctx, monkeypatch):
     sent = []
 
     async def found(_ctx):
-        return "u1", "me@contoso.com"
+        return "u1"
 
     async def send(text):
         sent.append(text)

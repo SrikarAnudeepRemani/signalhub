@@ -14,22 +14,23 @@
    - "8 signals, one list, one pipeline, one database."
    - "The webhook is a doorbell, the sync does the delivery."
 2. **Phase 1: the app (5 min).** On the iPhone, opened from the Home Screen:
-   1. **Register** a new user (shows the 100-user cap) → empty **Signals** board.
-   2. **Connect Slack** (sign-in in the system browser) → the board flips to *Connected* live.
-   3. **Live captures.** Switch to the **Feed** tab and trigger each one:
+   1. **Register** a new user → empty **Signals** board. At most 100 users can register.
+   2. **Connect Slack** → the card turns to *Connected* by itself. It can be the same Slack account as the main user's:
+      both get the messages. Connect nothing else here, because Google ends both connections when one is removed.
+   3. **Disconnect** Slack again → the card changes, and new messages no longer arrive for this user.
+   4. **Live captures.** Log in as the main user, where every signal is connected. Open **Feed** and trigger each one:
 
       | Trigger | Expected result |
       |---|---|
-      | Post in Slack `#demo` from the second account | Appears in ~2 s with a "⚡ captured in 1.8 s" badge |
-      | Send an email from the colleague to Outlook | ~3 s |
-      | Create a Google Calendar event | ~5 s |
-      | Create an Outlook Calendar event | ~3 s |
-      | Colleague sends a Teams chat | Within seconds |
+      | Post in Slack `#demo` from the second account | In 1 to 2 s, with the capture time next to it (measured: 1.3 s) |
+      | Send an email from the colleague to Outlook | Within 15 s (measured: 7 s and 14 s) |
+      | Create a Google Calendar event | Within about 15 s |
+      | Create an Outlook Calendar event | Within about 15 s |
+      | Colleague sends a Teams chat | Within about 15 s |
       | Email the Apple Mail mailbox | Within a minute |
       | **"Hey Siri, Capture to SignalHub"** → "Follow up with Priya on pricing" | ~1 s |
       | **Call the Android phone from the iPhone** and hang up | The Android app shows "Missed call from …" within seconds |
 
-   4. **Disconnect** one signal → the status flips, and a new message in that signal is *not* captured.
 3. **Phase 2: Microsoft Teams (2 min).** No mobile app involved:
    - Open the **SignalHub** tab in Teams: the same board and feed, built from the same code.
    - Chat with the bot: `status`, `recent slack`, `search budget`.

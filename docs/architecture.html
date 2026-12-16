@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- Source of docs/architecture.png (1600 x 900). After a change: open it in Chrome and take a screenshot of the page. -->
+<html lang="en"><head><meta charset="utf-8"><title>SignalHub architecture</title>
+<style>
+@font-face { font-family: Inter; src: url(../mobile/assets/fonts/Inter.ttf); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1600px; height: 900px; position: relative; background: #f5f7fa; color: #0f1f3d; font: 17px/1.4 Inter, sans-serif; }
+.abs, .zone, .box, .label { position: absolute; }
+.zone { border-radius: 22px; background: #fff; border: 1px solid #e2e7ef; }
+.zone > b { position: absolute; left: 26px; top: 20px; font-size: 20px; letter-spacing: -.2px; }
+.zone > b span { font-weight: 500; color: #5f6c84; font-size: 16px; margin-left: 6px; }
+#cloud { background: #eaf0fd; border-color: #c9d8f8; }
+.box { background: #fff; border: 1px solid #d5deec; border-radius: 14px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15,31,61,.06); }
+.box b { display: block; font-size: 18px; letter-spacing: -.2px; }
+.box p { color: #4d5b75; font-size: 15px; line-height: 1.4; margin-top: 4px; }
+.box .kind { float: right; font-size: 13px; font-weight: 600; color: #1f5bd8; background: #eaf0fd; border-radius: 99px; padding: 2px 10px; }
+.group { padding: 14px 18px; }
+.group i { display: block; font-style: normal; font-size: 14px; font-weight: 600; color: #5f6c84; margin-bottom: 9px; }
+.app { display: flex; align-items: center; gap: 11px; font-size: 16px; font-weight: 500; height: 34px; }
+.app img { width: 24px; height: 24px; object-fit: contain; }
+.label { font-size: 15px; font-weight: 600; line-height: 1.3; text-align: center; color: #12284c; }
+.n { display: inline-block; width: 24px; height: 24px; line-height: 24px; border-radius: 99px; background: #1f5bd8; color: #fff; font-size: 14px; text-align: center; margin: 0 6px 3px 0; }
+</style></head><body>
+
+<img class="abs" src="../mobile/assets/icon.png" width="46" height="46" alt="" style="left:40px;top:34px;border-radius:11px">
+<div class="abs" style="left:100px;top:31px"><div style="font-size:25px;font-weight:700;letter-spacing:-.5px;line-height:30px">SignalHub architecture</div>
+<div style="color:#4d5b75;font-size:16px">One list of signals, one pipeline, one database, for every place where people use it</div></div>
+
+<div class="zone" style="left:40px;top:112px;width:300px;height:690px"><b>Signals</b>
+  <div class="box group" style="left:18px;top:62px;width:264px;height:140px"><i>Messages</i><div class="app"><img src="../mobile/assets/logos/slack.png" alt="">Slack</div><div class="app"><img src="../mobile/assets/logos/teams.png" alt="">Microsoft Teams</div></div>
+  <div class="box group" style="left:18px;top:217px;width:264px;height:140px"><i>Email</i><div class="app"><img src="../mobile/assets/logos/outlook_mail.png" alt="">Outlook Mail</div><div class="app"><img src="../mobile/assets/logos/apple_mail.png" alt="">Apple Mail</div></div>
+  <div class="box group" style="left:18px;top:372px;width:264px;height:140px"><i>Calls and notes</i><div class="app"><img src="../mobile/assets/logos/siri.png" alt="">Apple Siri</div><div class="app"><img src="../mobile/assets/logos/android.png" alt="">Google Android</div></div>
+  <div class="box group" style="left:18px;top:527px;width:264px;height:140px"><i>Calendar</i><div class="app"><img src="../mobile/assets/logos/google_calendar.png" alt="">Google Calendar</div><div class="app"><img src="../mobile/assets/logos/outlook_calendar.png" alt="">Outlook Calendar</div></div>
+</div>
+
+<div class="zone" id="cloud" style="left:500px;top:112px;width:620px;height:690px"><b>Google Cloud <span>no servers to maintain</span></b></div>
+<div class="box" style="left:526px;top:174px;width:270px;height:150px"><span class="kind">public</span><b>API</b><p>Webhooks, sign-in, REST,<br>Teams bot and MCP server.<br>Cloud Run, Python FastAPI</p></div>
+<div class="box" style="left:526px;top:406px;width:270px;height:104px"><b>Queue</b><p>Pub/Sub. Failed work is tried again, then kept for inspection</p></div>
+<div class="box" style="left:526px;top:592px;width:270px;height:184px"><span class="kind">private</span><b>Worker</b><p>One connector per signal reads what is new and saves each item once. Same code as the API, in its own Cloud Run service</p></div>
+<div class="box" style="left:866px;top:366px;width:228px;height:184px"><b>Database</b><p>Firestore. Items, status and accounts. Everyone can read only their own data. Sign-in keys are encrypted (KMS)</p></div>
+<div class="box" style="left:866px;top:652px;width:228px;height:124px"><b>Timer</b><p>Cloud Scheduler. Checks every minute, renews every 15 minutes</p></div>
+
+<div class="zone" style="left:1280px;top:112px;width:280px;height:690px"><b>Where people use it</b>
+  <div class="box" style="left:18px;top:62px;width:244px;height:190px"><img src="../mobile/assets/icon.png" width="34" height="34" alt="" style="border-radius:8px;margin-bottom:8px"><b>SignalHub app</b><p>Android, iPhone and web.<br>One Expo codebase</p></div>
+  <div class="box" style="left:18px;top:267px;width:244px;height:190px"><img src="../mobile/assets/logos/teams.png" width="34" height="34" alt="" style="object-fit:contain;margin-bottom:8px"><b>Microsoft Teams</b><p>The same app as a tab,<br>and a bot</p></div>
+  <div class="box" style="left:18px;top:472px;width:244px;height:195px"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1f5bd8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px;display:block"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16v4M17 18h4"/></svg><b>Glean and others</b><p>AI assistants ask the same data through the MCP server</p></div>
+</div>
+
+<svg class="abs" style="left:0;top:0" width="1600" height="900" fill="none" stroke="#1f5bd8" stroke-width="2.6" stroke-linejoin="round">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f5bd8" stroke="none"/></marker>
+  <marker id="g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a88a3" stroke="none"/></marker></defs>
+  <path d="M340 249H524" marker-end="url(#a)"/>
+  <path d="M661 324V404" marker-end="url(#a)"/>
+  <path d="M661 510V590" marker-end="url(#a)"/>
+  <path d="M526 700H342" marker-end="url(#a)"/>
+  <path d="M796 622H980V552" marker-end="url(#a)"/>
+  <path d="M1094 458H1278" marker-end="url(#a)"/>
+  <path d="M1278 249H798" stroke="#7a88a3" stroke-width="2.2" marker-end="url(#g)" marker-start="url(#g)"/>
+  <path d="M866 714H798" stroke="#7a88a3" stroke-width="2.2" marker-end="url(#g)"/>
+</svg>
+<div class="label" style="left:344px;top:174px;width:152px"><span class="n">1</span><br>Something is new</div>
+<div class="label" style="left:676px;top:350px"><span class="n">2</span>Event</div>
+<div class="label" style="left:344px;top:625px;width:152px"><span class="n">3</span><br>What is new?</div>
+<div class="label" style="left:816px;top:586px"><span class="n">4</span>Save once</div>
+<div class="label" style="left:1124px;top:383px;width:152px"><span class="n">5</span><br>Live update</div>
+<div class="label" style="left:866px;top:220px;width:228px;color:#4d5b75">Login, search, commands</div>
+
+<div class="abs" style="left:40px;top:822px;width:1520px;color:#4d5b75;font-size:16px;line-height:1.5">
+<b style="color:#0f1f3d">A notification is only a doorbell.</b> It starts a sync from the last saved position, so a lost notification loses nothing and a repeated one stores nothing twice.<br>Slack, Siri and Android send the item itself. Apple Mail has no doorbell, so the timer checks it every minute.</div>
+</body></html>

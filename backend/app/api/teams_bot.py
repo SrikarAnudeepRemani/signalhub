@@ -2,13 +2,15 @@
 
 Commands: help · today · status · recent [signal] · search <text> · connect <signal> · disconnect <signal> ·
 notify on|off
-The bot resolves the Teams user to a SignalHub account by email (register with your work email).
+The bot finds the SignalHub account by the work email, and answers only when that account is signed in to the same
+Microsoft account. Otherwise anyone could register with a colleague's address and receive what the colleague connects.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -39,6 +41,8 @@ HELP = (
     "Open the **SignalHub** tab for the full dashboard."
 )
 _AT = re.compile(r"<at>.*?</at>", re.I)
+_GREET_AGAIN_SECONDS = 600
+_greeted: dict[str, float] = {}  # conversation -> when
 
 
 def ago(value) -> str:
@@ -59,9 +63,13 @@ def render_status(rows: list[dict]) -> str:
     for r in rows:
         icon = STATUS_ICONS.get(r["status"], "⚪")
         if r["status"] == "connected":
-            extra = f"{r.get('accountLabel') or ''} · {r.get('itemCount', 0)} items · last {ago(r.get('lastEventAt'))}"
+            count = r.get("itemCount") or 0
+            facts = [r.get("accountLabel"), f"{count} item{'' if count == 1 else 's'}" if count else "nothing captured yet"]
+            if count and r.get("lastEventAt"):
+                facts.append(f"last {ago(r['lastEventAt'])}")
             if r.get("avgLatencyMs") is not None:
-                extra += f" · ~{r['avgLatencyMs'] / 1000:.1f}s latency"
+                facts.append(f"captured in {r['avgLatencyMs'] / 1000:.1f} s")
+            extra = " · ".join(f for f in facts if f)
         elif r["status"] == "error":
             extra = r.get("lastError") or "needs attention"
         else:
@@ -109,29 +117,39 @@ def _time_zone(activity) -> str | None:
     return None
 
 
-async def _resolve_user(ctx) -> tuple[str | None, str | None]:
+async def _resolve_user(ctx) -> str:
+    """The SignalHub account of the person who writes. Without one, the error says what to do."""
     frm = ctx.activity.from_
-    email = (getattr(frm, "email", None) or "").lower() or None
-    if not email:
+    email, account_id = getattr(frm, "email", None), getattr(frm, "aad_object_id", None)
+    if not (email and account_id):
         try:
             member = await ctx.api.conversations.members(ctx.activity.conversation.id).get(frm.id)
-            email = (member.email or member.user_principal_name or "").lower() or None
+            email = email or member.email or member.user_principal_name
+            account_id = account_id or member.aad_object_id
         except Exception:
             log.warning("teams member lookup failed")
-    if not email:
-        return None, None
-    user = await users.find_by_email(email)
-    return (user.get("uid") if user else None), email
+    user = await users.find_by_email(email) if email else None
+    if not user:
+        raise AppError(
+            404, "no_account",
+            f"I couldn't find a SignalHub account for **{email or 'your Teams user'}**. "
+            "Open the **SignalHub** tab and register with this work email, then say `status`.",
+        )
+    if not await connections.owns_account(user["uid"], "Microsoft", account_id):
+        raise AppError(
+            403, "not_proven",
+            f"First I need to know that **{email}** is you. Open the **SignalHub** tab, log in, and connect one of your "
+            "Microsoft signals with this account. Then say `status`.",
+        )
+    return user["uid"]
 
 
 async def handle_message(ctx) -> None:
     text = _AT.sub("", ctx.activity.text or "").strip()
-    uid, email = await _resolve_user(ctx)
-    if not uid:
-        await ctx.send(
-            f"I couldn't find a SignalHub account for **{email or 'your Teams user'}**. "
-            "Open the **SignalHub** tab and register with this work email, then say `status`."
-        )
+    try:
+        uid = await _resolve_user(ctx)
+    except AppError as e:
+        await ctx.send(e.message)
         return
     cmd, _, arg = text.partition(" ")
     cmd, arg = cmd.lower(), arg.strip()
@@ -178,6 +196,15 @@ async def handle_message(ctx) -> None:
         await ctx.send(f"⚠️ {e.message}")
 
 
+async def welcome(ctx) -> None:
+    """Teams can report one installation twice, a few seconds apart."""
+    chat, now = ctx.activity.conversation.id, time.monotonic()
+    if now - _greeted.get(chat, -_GREET_AGAIN_SECONDS) < _GREET_AGAIN_SECONDS:
+        return
+    _greeted[chat] = now
+    await ctx.send(f"👋 Hi! I'm **SignalHub**. I bring {names()} into one place.\n\n{HELP}")
+
+
 def attach_teams_bot(app: FastAPI):
     """Create the Teams App bound to our FastAPI app (route registered on initialize())."""
     s = get_settings()
@@ -199,6 +226,6 @@ def attach_teams_bot(app: FastAPI):
 
     @teams.on_install_add
     async def _on_install(ctx) -> None:
-        await ctx.send(f"👋 Hi! I'm **SignalHub**. I bring {names()} into one place.\n\n{HELP}")
+        await welcome(ctx)
 
     return teams

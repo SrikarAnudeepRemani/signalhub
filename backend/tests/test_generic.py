@@ -1,11 +1,13 @@
 """Keeps the code generic: one signal list, no signal named in shared code, and settings that really work."""
 
+import json
 import re
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from app.api import teams_bot
 from app.connectors.calendars import when
 from app.connectors.registry import SIGNALS, get_connector
 from app.core import config
@@ -51,7 +53,15 @@ def test_shared_code_names_no_signal():
 def test_no_deployment_address_in_the_code():
     hosted = re.compile(r"https://[\w.-]+\.(web\.app|firebaseapp\.com|run\.app)")
     files = [*(ROOT / "backend" / "app").rglob("*.py"), *APP.rglob("*.ts*"), *(ROOT / "mobile" / "public").glob("*.html")]
+    files += [p for folder in ("infra", "teams", "glean", "scripts") for p in (ROOT / folder).iterdir()
+              if p.suffix in (".py", ".sh", ".json", ".yaml")]
     assert [str(p.relative_to(ROOT)) for p in files if hosted.search(p.read_text())] == []
+
+
+def test_teams_app_offers_the_commands_of_the_bot():
+    manifest = json.loads((ROOT / "teams" / "manifest.template.json").read_text())
+    offered = {c["title"] for c in manifest["bots"][0]["commandLists"][0]["commands"]}
+    assert offered == {*re.findall(r"^- `(\w+)", teams_bot.HELP, re.M), "help"}
 
 
 def test_static_pages_show_the_catalog():

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -19,7 +19,7 @@ from app.core.context import get_ctx
 from app.core.errors import AppError, SyncTokenExpired
 from app.core.models import Actor, Mode
 from app.core.signals import SignalInfo
-from app.core.util import same_secret, to_iso
+from app.core.util import same_secret, to_iso, utcnow
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -56,17 +56,20 @@ class GoogleClient(ApiClient):
     provider = GOOGLE
     errors = {410: SyncTokenExpired}
 
-    async def events(self, extra: dict[str, str], max_pages: int = 20) -> tuple[list[dict[str, Any]], str | None]:
-        """Follow the pages. Returns (events, the token for the next sync)."""
+    async def events(self, extra: dict[str, str]) -> tuple[list[dict[str, Any]], str | None]:
+        """Returns (events, the token for the next sync). Only the last page has the token, so all of them are read."""
         rows: list[dict[str, Any]] = []
         params = {"maxResults": "250", "showDeleted": "true", **extra}
-        for _ in range(max_pages):
+        while True:
             data = await self.request("GET", EVENTS, params=params)
             rows.extend(data.get("items", []))
             if not data.get("nextPageToken"):
                 return rows, data.get("nextSyncToken")
             params["pageToken"] = data["nextPageToken"]
-        return rows, None
+
+    async def first_sync(self) -> tuple[list[dict[str, Any]], str | None]:
+        """Without the years before: a large calendar would take minutes, and old events are not news."""
+        return await self.events({"timeMin": to_iso(utcnow() - timedelta(days=30))})
 
 
 def _event(e: dict[str, Any]) -> dict[str, Any]:
@@ -136,7 +139,7 @@ class GoogleCalendarConnector(CalendarConnector, OAuthConnector, PushConnector):
                 log.warning("google token revoke failed (ignored)")
 
     async def on_connected(self, ctx, conn, rec):
-        events, rec.cursor["syncToken"] = await GoogleClient(ctx, rec).events({})
+        events, rec.cursor["syncToken"] = await GoogleClient(ctx, rec).first_sync()
         events = [e for e in events if e.get("status") != "cancelled"]
         latest = sorted(events, key=lambda e: e.get("updated") or "", reverse=True)[:5]
         await self.start_push(ctx, rec)
@@ -150,7 +153,7 @@ class GoogleCalendarConnector(CalendarConnector, OAuthConnector, PushConnector):
                 raise SyncTokenExpired()
             events, new_token = await client.events({"syncToken": token})
         except SyncTokenExpired:  # full resync; history is not re-captured
-            _, rec.cursor["syncToken"] = await client.events({})
+            _, rec.cursor["syncToken"] = await client.first_sync()
             return []
         if new_token:
             rec.cursor["syncToken"] = new_token

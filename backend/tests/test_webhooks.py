@@ -4,9 +4,11 @@ import hashlib
 import hmac
 import json
 import time
+from urllib.parse import parse_qs
 
 import httpx
 
+from app.core.services import connections
 from tests.helpers import items_for, seed_connection
 
 SIGNING_SECRET = "slack-signing-secret"
@@ -50,6 +52,69 @@ async def test_slack_message_event_is_captured_once(client, ctx, mock_http):
     assert rows[0]["body"] == "Ship it @Priya & celebrate"
     assert rows[0]["sourceUrl"].startswith("https://acme.slack.com/archives/C1/p")
     assert rows[0]["latencyMs"] < 60_000
+
+
+async def _connect_slack(ctx, uid: str, person: str) -> None:
+    await seed_connection(uid, "slack", credentials={"access_token": f"xoxp-{person}", "slack_user_id": person, "team_id": "T1"})
+    await ctx.store.put_route(f"slack:T1:{person}:{uid}", {"type": "slack", "uid": uid, "signal": "slack"})
+
+
+async def test_slack_message_reaches_everyone_in_the_conversation(client, ctx, mock_http):
+    """Slack sends it once and names only U1. Here u3 is not in the chat, and u4 connected the same Slack account as u1."""
+    for uid, person in {"u1": "U1", "u2": "U2", "u3": "U3", "u4": "U1", "u5": "U11"}.items():
+        await _connect_slack(ctx, uid, person)
+
+    def members(request):
+        second = "cursor" in parse_qs(request.content.decode())
+        return httpx.Response(200, json={"ok": True, "members": ["U2"] if second else ["U1"],
+                                         "response_metadata": {"next_cursor": "" if second else "page2"}})
+
+    def conversation(request):
+        other = "U2" if request.headers["authorization"] == "Bearer xoxp-U1" else "U1"
+        return httpx.Response(200, json={"ok": True, "channel": {"is_im": True, "user": other}})
+
+    def person(request):
+        name = {"U1": "Sam", "U2": "Priya"}[parse_qs(request.content.decode())["user"][0]]
+        return httpx.Response(200, json={"ok": True, "user": {"profile": {"display_name": name}}})
+
+    mock_http.post("https://slack.com/api/conversations.members").mock(side_effect=members)
+    mock_http.post("https://slack.com/api/conversations.info").mock(side_effect=conversation)
+    mock_http.post("https://slack.com/api/users.info").mock(side_effect=person)
+
+    async def arrives(text: str, ts: float, **extra):
+        body = json.dumps({
+            "type": "event_callback", "team_id": "T1", "event_id": "Ev2", "authorizations": [{"team_id": "T1", "user_id": "U1"}],
+            "event": {"type": "message", "channel": "D1", "channel_type": "im", "user": "U2", "text": text, "ts": f"{ts:.6f}", **extra},
+        }).encode()
+        for _ in range(2):  # Slack may send it again
+            assert (await client.post("/webhooks/slack", content=body, headers=slack_headers(body))).status_code == 200
+
+    await arrives("Lunch?", time.time())
+    titles = {uid: [i["title"] for i in await items_for(uid)] for uid in ("u1", "u2", "u3", "u4", "u5")}
+    assert titles == {"u1": ["DM with Priya"], "u2": ["DM with Sam"], "u3": [], "u4": ["DM with Priya"], "u5": []}
+    await arrives("Only you can see this", time.time() + 1, is_ephemeral=True)
+    assert [len(await items_for(uid)) for uid in ("u1", "u2", "u4")] == [2, 1, 1]
+
+
+async def test_disconnecting_slack_leaves_other_users_of_that_account_alone(ctx, mock_http):
+    revoke = mock_http.post("https://slack.com/api/auth.revoke").mock(return_value=httpx.Response(200, json={"ok": True}))
+    for uid in ("u1", "u2"):
+        await _connect_slack(ctx, uid, "U1")
+    await connections.disconnect("u1", "slack")
+    assert not revoke.called and list(ctx.store.routes) == ["slack:T1:U1:u2"]
+    await connections.disconnect("u2", "slack")
+    assert revoke.called and not ctx.store.routes
+
+
+async def test_connecting_slack_again_replaces_the_old_route(client, ctx, mock_http):
+    await ctx.store.put_route("slack:T1:U1", {"type": "slack", "uid": "u1", "signal": "slack"})  # an older key
+    mock_http.post("https://slack.com/api/oauth.v2.access").mock(return_value=httpx.Response(200, json={
+        "ok": True, "authed_user": {"id": "U7", "access_token": "xoxp-7"}, "team": {"id": "T1", "name": "Acme"}}))
+    mock_http.post("https://slack.com/api/auth.test").mock(return_value=httpx.Response(200, json={"ok": True, "url": "https://a/"}))
+    start = await connections.begin_connect("u1", "slack")
+    state = httpx.URL(start.auth_url).params["state"]
+    assert (await client.get("/oauth/callback/slack", params={"code": "c", "state": state})).status_code == 200
+    assert list(ctx.store.routes) == ["slack:T1:U7:u1"]
 
 
 async def test_graph_validation_handshake(client):

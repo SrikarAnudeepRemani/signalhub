@@ -157,11 +157,11 @@ async def access_token(ctx: AppContext, provider: OAuthProvider, rec: SecretReco
         "client_secret": provider.client_secret(ctx),
     }
     resp = await ctx.http.post(provider.token(ctx), data=data, headers={"Accept": "application/json"})
-    if resp.status_code in (400, 401):
+    tok = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    if resp.status_code in (400, 401) and tok.get("error") not in ("temporarily_unavailable", "server_error"):
         raise ReauthRequired(f"{provider.name} refresh rejected: {resp.text[:160]}")
-    if resp.status_code >= 500:
+    if resp.status_code != 200 or not tok.get("access_token"):  # busy or down: the stored sign-in is still good
         raise TransientError(f"{provider.name} token endpoint {resp.status_code}")
-    tok = resp.json()
     creds.update(token_credentials(tok))
     if not creds.get("refresh_token"):
         creds["refresh_token"] = refresh  # Google omits it on refresh

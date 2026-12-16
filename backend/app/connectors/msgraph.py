@@ -115,6 +115,9 @@ class MicrosoftConnector(OAuthConnector, PushConnector):
     def resource(self, rec: SecretRecord) -> str:
         """The Graph path to watch for changes."""
 
+    def account_id(self, rec):
+        return rec.credentials.get("ms_user_id")
+
     async def account(self, ctx, rec, tok):
         me = await GraphClient(ctx, rec).request("GET", "/me", params={"$select": "id,displayName,mail,userPrincipalName"})
         rec.credentials["ms_user_id"] = me.get("id")

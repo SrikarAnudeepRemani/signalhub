@@ -75,7 +75,7 @@ async def delete_account(uid: str) -> None:
 
     ctx = get_ctx()
     for conn in await ctx.store.list_connections(uid):
-        if conn.get("status") != "disconnected":
+        if conn.get("status") != "disconnected" or await ctx.store.get_secret(uid, conn["signal"]):
             try:
                 await disconnect(uid, conn["signal"], purge=True)
             except Exception:

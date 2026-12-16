@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Any
 
@@ -12,6 +13,11 @@ from app.core.models import Actor, Kind, Mode
 from app.core.signals import SignalInfo
 from app.core.util import parse_iso, to_iso, utcnow
 
+log = logging.getLogger(__name__)
+
+# Microsoft fixes the window of a calendar sync when it starts. A new one starts while enough of the old one is left
+WINDOW = timedelta(days=365)
+WINDOW_LEFT = timedelta(days=270)
 _MAIL_SELECT = "id,subject,from,receivedDateTime,bodyPreview,webLink,conversationId,isRead"
 _UPCOMING_SELECT = "id,subject,start,end,isAllDay,isCancelled,location,webLink,onlineMeeting,responseStatus"
 
@@ -89,6 +95,12 @@ class OutlookCalendarConnector(CalendarConnector, GraphDeltaConnector):
 
     async def sync(self, ctx, conn, rec):
         items = await super().sync(ctx, conn, rec)
+        window_end = parse_iso(rec.cursor.get("windowEnd"))
+        if not window_end or window_end - utcnow() < WINDOW_LEFT:
+            try:  # the changes until now are in `items`
+                await self.initial_sync(ctx, GraphClient(ctx, rec), rec, backfill=False)
+            except Exception as e:  # the old window still works, and the next sync tries again
+                log.warning("outlook calendar: no new window: %s", e)
         await self.refresh_upcoming(ctx, rec, changed=bool(items) or conn.mode == Mode.PUSH)  # a deletion has no item
         return items
 
@@ -96,10 +108,10 @@ class OutlookCalendarConnector(CalendarConnector, GraphDeltaConnector):
         now = utcnow()
         rows, link = await client.collect(
             "/me/calendarView/delta",
-            params={"startDateTime": to_iso(now - timedelta(days=7)), "endDateTime": to_iso(now + timedelta(days=60))},
-            headers={"Prefer": 'odata.maxpagesize=50, outlook.timezone="UTC"'},
+            params={"startDateTime": to_iso(now - timedelta(days=7)), "endDateTime": to_iso(now + WINDOW)},
+            headers={"Prefer": 'odata.maxpagesize=50, outlook.timezone="UTC"'}, max_pages=200,
         )
-        rec.cursor["deltaLink"] = link
+        rec.cursor.update(deltaLink=link, windowEnd=to_iso(now + WINDOW))
         if not backfill:
             return []
         return [i for r in _newest(rows, "lastModifiedDateTime") if (i := self.to_item(rec.uid, r, backfill=True))]

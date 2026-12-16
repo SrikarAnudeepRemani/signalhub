@@ -18,43 +18,13 @@ SignalHub captures what is new in 8 apps and keeps it in one private feed. Peopl
 | Calendar | **Google Calendar** | A Google notification starts a sync of what changed | live |
 | | **Outlook Calendar** | A Graph notification starts a sync of what changed | live |
 
-Every item stores the time between the event and its capture, and the app shows it. If a provider refuses live
-notifications, SignalHub checks that signal every minute instead and says so in the app.
+Every item stores the time between the event and its capture, and the app shows it. The first measurements with real
+accounts: 1.3 s for a Slack message, 7 s and 14 s for two emails in Outlook. If a provider refuses live notifications,
+SignalHub checks that signal every minute instead and says so in the app.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph S["Signals"]
-    PUSH["Slack · Teams · Outlook Mail<br/>Outlook Calendar · Google Calendar"]
-    AM["Apple Mail<br/>(IMAP mailbox)"]
-    DEV["Siri shortcut · Android app"]
-  end
-  subgraph G["Google Cloud, serverless"]
-    API["Cloud Run · api (public)<br/>REST · webhooks · sign-in<br/>Teams bot · MCP"]
-    PS[("Pub/Sub<br/>+ dead-letter topic")]
-    WK["Cloud Run · worker (private)<br/>connectors, idempotent save"]
-    SC["Cloud Scheduler<br/>check 1 min · renew 15 min"]
-    FS[("Firestore")]
-    KMS["Cloud KMS"]
-  end
-  subgraph U["Where people use it"]
-    APP["App: Android · iPhone · web"]
-    TAB["Teams tab<br/>(the same web app)"]
-    BOT["Teams bot"]
-    MCP["Glean · Claude · Copilot"]
-  end
-  PUSH -- "notification" --> API
-  DEV -- "item + device key" --> API
-  API -- publish --> PS -- push --> WK
-  SC --> WK
-  WK -- "what is new?" --> PUSH & AM
-  WK --> FS
-  WK -. "decrypt sign-in keys" .-> KMS
-  FS -- "live updates" --> APP & TAB
-  APP & TAB -- "REST, signal list" --> API
-  BOT & MCP --> API
-```
+![Signals send a notification to the API. A queue passes it to the worker, which reads what is new and saves it once in Firestore. The app, Microsoft Teams and Glean show it.](docs/architecture.png)
 
 **A notification is only a doorbell.** It starts a sync from a saved position, and scheduled checks use the same
 sync. So a lost notification loses nothing, and a repeated one stores nothing twice. Slack and the devices are the

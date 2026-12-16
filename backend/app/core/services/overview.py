@@ -41,7 +41,7 @@ def _add(buckets: list[dict[str, Any]], index: int, category: str) -> None:
 
 
 def next_meetings(conns: list[dict[str, Any]], now: datetime, zone, limit: int = MAX_UPCOMING) -> list[dict[str, Any]]:
-    """Both calendars merged, finished meetings removed, the same meeting in two calendars shown once."""
+    """All calendars merged, finished meetings removed, the same meeting in two calendars shown once."""
     today, horizon = now.astimezone(zone).date(), now + timedelta(days=DAYS)
     found: list[tuple[datetime, dict[str, Any]]] = []
     for c in conns:

@@ -22,7 +22,9 @@ export SIGNALHUB_API=https://<API_URL> SIGNALHUB_PAT=<shp_pat_...> OWNER_EMAIL=<
 uv run --project backend python glean/index_items.py --setup     # creates the "signalhub" datasource
 uv run --project backend python glean/index_items.py             # indexes the latest items
 ```
-Then enable the datasource for a test group in the Glean admin console. In production this runs automatically in the worker's fan-out hook when items are captured (`app/core/services/fanout.py`).
+Then enable the datasource for a test group in the Glean admin console.
+
+The script adds what is there when it runs, so run it on a schedule to keep the search current. Adding every item the moment it is captured is not built. Its place would be `app/core/services/fanout.py`. Questions to Glean Assistant do not need any of this, because part A reads the live data.
 
 ## C. Demo without a Glean tenant
 Glean has no free self-serve tenant, so the **same MCP server** is shown in two other standard MCP hosts.

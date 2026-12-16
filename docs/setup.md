@@ -26,7 +26,7 @@ echo $API
 |---|---|
 | OAuth redirect URIs | `$API/oauth/callback/slack` · `$API/oauth/callback/microsoft` · `$API/oauth/callback/google` |
 | Slack Events URL | `$API/webhooks/slack` |
-| Teams bot endpoint | `$API/api/messages` |
+| Teams bot endpoint (section 9) | `$API/api/messages` |
 | MCP server (Glean / Claude) | `$API/mcp` |
 | Web app / Teams tab | `https://$PROJECT_ID.web.app` (tab entry `/teams`) |
 
@@ -47,11 +47,6 @@ echo $API
    - Certificates & secrets → **New client secret**. Copy the **Value** → `MS_CLIENT_SECRET`.
    - API permissions → Microsoft Graph → **Delegated**: `openid profile email offline_access User.Read Mail.Read Calendars.Read Chat.Read`.
    - Click **Grant admin consent for <tenant>**; all rows should show green ticks.
-7. **Teams bot.** In **dev.teams.microsoft.com** → Tools → **Bot management** → **New bot** "SignalHub Bot":
-   - Endpoint address: `$API/api/messages`.
-   - Client secrets → **Add**. Copy it → `TEAMS_BOT_CLIENT_SECRET`.
-   - Bot ID → `TEAMS_BOT_CLIENT_ID`. Your tenant ID (Entra → Overview) → `TEAMS_BOT_TENANT_ID`.
-   - If the portal refuses: create an **Azure Bot** (Single Tenant, F0, free) in the Azure portal and enable the *Microsoft Teams* channel.
 
 ## 3. Google Cloud + Firebase
 1. **Project.** Create the project, link billing, and add a **$10 budget alert** (Billing → Budgets & alerts).
@@ -108,10 +103,30 @@ uv run --project backend python infra/deploy_web.py                     # the we
 ```
 
 ## 9. Teams app package
+Microsoft's command-line tool registers the app and the bot in one step. No Azure subscription is needed.
 ```bash
-./teams/build.sh        # -> teams/build/signalhub-teams.zip
+alias teams='npx -y @microsoft/teams.cli'
+teams login --device-code       # sign in with the Microsoft 365 account
+teams app create --name SignalHub --endpoint $API/api/messages --teams-managed --sign-in-audience myOrg \
+  --color-icon teams/color.png --outline-icon teams/outline.png --env .env.teams --json
 ```
-In Teams → **Apps** → *Manage your apps* → **Upload an app** → *Upload a custom app*, then select the zip. Open the **SignalHub** tab, or chat with the bot and send `status`.
+1. Copy the three values from `.env.teams` (git-ignored) into `backend/.env` as `TEAMS_BOT_CLIENT_ID`, `TEAMS_BOT_CLIENT_SECRET` and
+   `TEAMS_BOT_TENANT_ID`, then delete the file.
+2. Put the `teamsAppId` from the answer into `teams/app-id.txt`.
+3. Upload our own description, tab and commands, and give the server the keys:
+   ```bash
+   ./teams/build.sh
+   teams app manifest upload teams/build/manifest.json $(cat teams/app-id.txt)
+   ./infra/push-secrets.sh && ./infra/deploy.sh
+   ```
+4. Open the link from `teams app get $(cat teams/app-id.txt) --install-link` and press **Add**.
+
+`teams app doctor $(cat teams/app-id.txt)` checks the registration when something does not work. Without the tool, upload
+`teams/build/signalhub-teams.zip` in Teams → **Apps** → *Manage your apps* → **Upload an app**, and create the bot in the
+[Teams Developer Portal](https://dev.teams.microsoft.com) → Tools → **Bot management**.
+
+In the **SignalHub** tab, log in and connect one Microsoft signal. The bot answers only people it knows this way. Then
+send it `status`.
 
 ## 10. Phones
 - **iPhone:** open the website in Safari, tap Share, then **Add to Home Screen**. It opens full screen with its own icon.

@@ -12,17 +12,17 @@ Teams users get everything without installing the mobile app:
 - receive proactive "new item captured" notifications.
 
 ## Build and install
-1. Register the bot. See [docs/setup.md §2.7](../docs/setup.md); it gives you `TEAMS_BOT_CLIENT_ID` / `TEAMS_BOT_CLIENT_SECRET` / `TEAMS_BOT_TENANT_ID`.
-2. Put the values in `backend/.env`, then run `./infra/push-secrets.sh` and `./infra/deploy.sh`.
-3. Build the package with `./teams/build.sh`. It produces `teams/build/signalhub-teams.zip`:
-   - The manifest includes the tab, the bot, `validDomains` and the privacy and terms URLs.
-   - With no bot ID yet, the script builds a tab-only package.
-4. In Teams → **Apps** → *Manage your apps* → **Upload an app** → *Upload a custom app* → select the zip. Custom app uploads must be enabled in the Teams admin center.
+All steps are in [docs/setup.md, section 9](../docs/setup.md#9-teams-app-package). In short: Microsoft's command-line tool
+registers the app and the bot, and `./teams/build.sh` makes the description from `manifest.template.json`:
+- The addresses and the bot id come from `backend/.env`, the names of the signals from the app's signal list.
+- `app-id.txt` belongs to one installation, so it is not in git. The script makes one when it is missing.
+- With no bot id yet, it builds a package with the tab only.
 
 ## Bot commands
 `help` · `today` · `status` · `recent [signal]` · `search <words>` · `connect <signal>` · `disconnect <signal>` · `notify on|off`
 
-The bot finds your SignalHub account by your Teams **work email**, so register in the app or tab with that same email.
+The bot finds your SignalHub account by your Teams **work email**. It answers only when that account has a Microsoft signal
+connected with the same Microsoft account. Sign-up does not check email addresses, so the address alone proves nothing.
 
 ## Stretch: single sign-on in the tab
 On the Entra app:

@@ -46,6 +46,7 @@ class Store(Protocol):
     async def put_route(self, key: str, data: dict) -> None: ...
     async def delete_route(self, key: str) -> None: ...
     async def find_routes(self, uid: str, *, signal: str | None = None, type_: str | None = None) -> list[tuple[str, dict]]: ...
+    async def routes_with_prefix(self, prefix: str) -> list[tuple[str, dict]]: ...
 
     # items
     async def save_item(self, uid: str, item_id: str, doc: dict, *, mutable: bool) -> bool: ...
@@ -162,6 +163,9 @@ class MemoryStore:
                 continue
             out.append((k, copy.deepcopy(v)))
         return out
+
+    async def routes_with_prefix(self, prefix):
+        return [(k, copy.deepcopy(v)) for k, v in self.routes.items() if k.startswith(prefix)]
 
     async def save_item(self, uid, item_id, doc, *, mutable):
         bucket = self.items.setdefault(uid, {})
@@ -329,6 +333,12 @@ class FirestoreStore:
             q = q.where(filter=self._f("signal", "==", signal))
         if type_ is not None:
             q = q.where(filter=self._f("type", "==", type_))
+        return [(s.id, s.to_dict()) async for s in q.stream()]
+
+    async def routes_with_prefix(self, prefix):
+        routes = self.db.collection("routes")
+        q = routes.where(filter=self._f("__name__", ">=", routes.document(prefix)))
+        q = q.where(filter=self._f("__name__", "<", routes.document(prefix + "\uf8ff")))  # sorts after every key we use
         return [(s.id, s.to_dict()) async for s in q.stream()]
 
     # -- items --
