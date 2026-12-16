@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "SignalHub",
+    "slug": "signalhub",
+    "scheme": "signalhub",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B1020",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.signalhub.app",
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.signalhub.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1020",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["android.permission.READ_CALL_LOG", "android.permission.RECORD_AUDIO"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "SignalHub",
+      "themeColor": "#0B1020"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SignalHub uses the microphone to capture your voice notes.",
+          "speechRecognitionPermission": "SignalHub converts your voice notes to text.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

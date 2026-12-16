@@ -1,0 +1,16 @@
+# Upload for infra/android-build.yaml. mobile/.env IS uploaded: it only holds public EXPO_PUBLIC_* values.
+.gcloudignore
+.git
+.env.local
+.env.*.local
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+release/
+*.jks
+*.p8
+*.p12
+*.key
+.DS_Store

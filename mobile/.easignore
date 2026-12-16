@@ -1,0 +1,18 @@
+# Same as .gitignore EXCEPT mobile/.env is uploaded to EAS Build: it only contains PUBLIC
+# EXPO_PUBLIC_* values (Firebase web config + API URL) that are inlined into the app bundle.
+.env.local
+.env.*.local
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+npm-debug.*
+.DS_Store
