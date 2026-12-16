@@ -47,7 +47,7 @@ async def test_oauth_state_is_signed_and_single_use(ctx):
         await consume_state(ctx, state[:-2] + "xx")  # tampered
 
 
-async def test_poll_job_runs_teams_sync(ctx, mock_http):
+async def test_poll_job_runs_teams_sync(ctx, mock_http, monkeypatch):
     """Teams normally uses push; this is the fallback when Microsoft refuses the subscription."""
     since = utcnow() - timedelta(minutes=1)
     await seed_connection("u1", "teams", cursor={"since": since.isoformat()}, mode="poll")
@@ -70,6 +70,9 @@ async def test_poll_job_runs_teams_sync(ctx, mock_http):
     conn = await ctx.store.get_connection("u1", "teams")
     assert conn["itemCount"] == 1 and conn["nextPollAt"] > utcnow()
     assert await pipeline.run_poll_job() == 0  # not due again yet
+    this_one_was_late = utcnow() + timedelta(seconds=45)
+    monkeypatch.setattr(pipeline, "utcnow", lambda: this_one_was_late)
+    assert await pipeline.run_poll_job() == 1  # so the next one, on time, comes after less than a minute
 
 
 async def test_revoked_token_marks_connection_error(ctx, mock_http):

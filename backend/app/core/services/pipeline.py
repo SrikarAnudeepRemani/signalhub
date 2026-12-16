@@ -118,7 +118,8 @@ async def run_poll_job() -> int:
     """Cloud Scheduler (every minute): fan out one poll event per due connection."""
     ctx = get_ctx()
     now = utcnow()
-    nxt = now + timedelta(seconds=max(30, ctx.settings.poll_interval_seconds - 5))
+    # The job can start late. Without half a minute of slack, the next one on time would skip the check.
+    nxt = now + timedelta(seconds=max(30, ctx.settings.poll_interval_seconds - 30))
     due = await ctx.store.due_poll_connections(now)
     for c in due:
         await ctx.store.put_connection(c["userId"], c["signal"], {"nextPollAt": nxt})
