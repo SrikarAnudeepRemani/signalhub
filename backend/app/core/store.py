@@ -173,7 +173,7 @@ class MemoryStore:
         return True
 
     async def list_items(self, uid, *, signal=None, limit=50, before=None, since=None):
-        rows = list(self.items.get(uid, {}).values())
+        rows = [{**doc, "id": item_id} for item_id, doc in self.items.get(uid, {}).items()]
         if signal:
             rows = [r for r in rows if r.get("signal") == signal]
         if before:
@@ -353,7 +353,7 @@ class FirestoreStore:
         if since:
             q = q.where(filter=self._f("occurredAt", ">=", since))
         q = q.order_by("occurredAt", direction=self._fs.Query.DESCENDING).limit(limit)
-        return [s.to_dict() async for s in q.stream()]
+        return [{**s.to_dict(), "id": s.id} async for s in q.stream()]
 
     async def delete_items(self, uid, *, signal=None):
         deleted = 0

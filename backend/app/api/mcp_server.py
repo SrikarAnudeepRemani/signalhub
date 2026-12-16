@@ -73,7 +73,7 @@ async def connect_signal(signal: str, ctx: Context) -> dict[str, Any]:
     sid = connections.parse_signal(signal)
     info = SIGNALS[sid]
     if info.connect_kind != "oauth":
-        need = "an iCloud app-specific password" if info.connect_kind == "form" else "your phone"
+        need = "an app password" if info.connect_kind == "form" else "your phone"
         return {"signal": sid.value, "action": "open_app",
                 "message": f"{info.name} needs {need}; connect it in the SignalHub app or Teams tab."}
     start = await connections.begin_connect(p.uid, sid, surface="mcp")

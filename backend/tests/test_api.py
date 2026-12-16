@@ -69,6 +69,20 @@ async def test_siri_shortcut_end_to_end(client):
     assert again.status_code == 401
 
 
+async def test_search_results_carry_their_own_id(client):
+    """The feed keys its rows by id: without one, every result looked selected and old results stayed on screen."""
+    token = (await client.post("/v1/connections/siri/connect", headers=auth(), json={})).json()["device"]["token"]
+    hdr = {"Authorization": f"Bearer {token}"}
+    for n, text in enumerate(("Northwind contract", "Northwind invoice", "Buy milk")):
+        note = {"signal": "siri", "kind": "voice_note", "text": text, "clientId": f"n-{n}"}
+        assert (await client.post("/v1/ingest/device", json=note, headers=hdr)).status_code == 202
+
+    found = (await client.get("/v1/items/search", params={"q": "northwind"}, headers=auth())).json()["items"]
+    assert {i["title"] for i in found} == {"Northwind contract", "Northwind invoice"}
+    assert len({i["id"] for i in found}) == 2 and all(i["id"].startswith("siri_") for i in found)
+    assert (await client.get("/v1/items/search", params={"q": "zzzz"}, headers=auth())).json()["items"] == []
+
+
 async def test_android_call_capture(client):
     token = (await client.post("/v1/connections/android/connect", headers=auth("u2"), json={})).json()["device"]["token"]
     call = {"signal": "android", "kind": "call", "clientId": "c-1",

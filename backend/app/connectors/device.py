@@ -47,6 +47,9 @@ class DeviceConnector(Connector):
     async def begin_connect(self, ctx, uid, return_to):
         from app.core.services.tokens import create_token
 
+        # One key per device signal: making a new one switches the old one off
+        for key, _ in await ctx.store.find_routes(uid, signal=self.signal.value, type_="device"):
+            await ctx.store.delete_route(key)
         token, meta = await create_token(uid, "device", label=self.label, signal=self.signal.value)
         record = SecretRecord(uid=uid, signal=self.signal.value, credentials={"tokenId": meta["tokenId"]})
         start = ConnectStart(signal=self.signal, kind="device", device=self.setup(ctx, token))
