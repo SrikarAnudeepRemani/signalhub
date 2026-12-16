@@ -2,17 +2,12 @@
 # Upload secret values from backend/.env to Secret Manager (adds a new version; empty values skipped).
 # Usage:  PROJECT_ID=my-project ./infra/push-secrets.sh
 set -euo pipefail
-: "${PROJECT_ID:?Set PROJECT_ID}"
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-ENV_FILE="$ROOT/backend/.env"
-[ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE (copy backend/.env.example)"; exit 1; }
-get() { grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]*#.*$//' -e 's/^"//' -e 's/"$//'; }
+source "$(dirname "$0")/settings.sh"
+need_env_file
 
-has_version() { [ -n "$(gcloud secrets versions list "$1" --project "$PROJECT_ID" --limit=1 --format='value(name)' 2>/dev/null)" ]; }
-
-for s in STATE_SIGNING_KEY SLACK_CLIENT_SECRET SLACK_SIGNING_SECRET MS_CLIENT_SECRET GOOGLE_OAUTH_CLIENT_SECRET TEAMS_BOT_CLIENT_SECRET; do
-  val=$(get "$s" || true)
-  if [ -z "$val" ] && [ "$s" = "STATE_SIGNING_KEY" ] && ! has_version "$s"; then
+for s in $(secret_settings); do
+  val=$(get "$s")
+  if [ -z "$val" ] && [ "$s" = "STATE_SIGNING_KEY" ] && ! has_value "$s"; then
     val=$(openssl rand -base64 48 | tr -d '\n')
     echo "   generated a random STATE_SIGNING_KEY"
   fi

@@ -4,13 +4,9 @@
 #   signalhub-worker (private)  ROLE=worker  - only Pub/Sub push + Cloud Scheduler can invoke it
 # Usage:  PROJECT_ID=my-project ./infra/deploy.sh      (MIN_INSTANCES=1 on demo day)
 set -euo pipefail
-: "${PROJECT_ID:?Set PROJECT_ID}"
-REGION="${REGION:-us-central1}"
+source "$(dirname "$0")/settings.sh"
+need_env_file
 MIN_INSTANCES="${MIN_INSTANCES:-0}"
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-ENV_FILE="$ROOT/backend/.env"
-[ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE (copy backend/.env.example)"; exit 1; }
-get() { grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]*#.*$//' -e 's/^"//' -e 's/"$//' || true; }
 
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
 API_BASE_URL=$(get API_BASE_URL); WEB_BASE_URL=$(get WEB_BASE_URL)
@@ -24,7 +20,6 @@ IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/signalhub/backend:$TAG-$(date +%s)"
 echo "==> Building $IMAGE"
 gcloud builds submit "$ROOT/backend" --tag "$IMAGE" --project "$PROJECT_ID" --quiet
 
-MS_TENANT=$(get MS_OAUTH_TENANT); MS_TENANT=${MS_TENANT:-common}
 ENV_YAML=$(mktemp)
 trap 'rm -f "$ENV_YAML" "$ENV_YAML".*' EXIT
 cat > "$ENV_YAML" <<EOF
@@ -34,19 +29,20 @@ KMS_KEY_NAME: "projects/$PROJECT_ID/locations/$REGION/keyRings/signalhub/cryptoK
 PUBSUB_TOPIC: "signal-events"
 API_BASE_URL: "$API_BASE_URL"
 WEB_BASE_URL: "$WEB_BASE_URL"
-SLACK_CLIENT_ID: "$(get SLACK_CLIENT_ID)"
-MS_CLIENT_ID: "$(get MS_CLIENT_ID)"
-MS_OAUTH_TENANT: "$MS_TENANT"
-GOOGLE_OAUTH_CLIENT_ID: "$(get GOOGLE_OAUTH_CLIENT_ID)"
-TEAMS_BOT_CLIENT_ID: "$(get TEAMS_BOT_CLIENT_ID)"
-TEAMS_BOT_TENANT_ID: "$(get TEAMS_BOT_TENANT_ID)"
-SIRI_SHORTCUT_URL: "$(get SIRI_SHORTCUT_URL)"
 EOF
+# Every other plain setting that has a value. Without one, the default in app/core/config.py applies.
+for name in $(plain_settings); do
+  value=$(get "$name")
+  if [ -n "$value" ] && ! grep -q "^$name:" "$ENV_YAML"; then
+    printf "%s: '%s'\n" "$name" "${value//\'/\'\'}" >> "$ENV_YAML"
+  fi
+done
+echo "   plain settings: $(cut -d: -f1 "$ENV_YAML" | tr '\n' ' ')"
 
 # Only mount secrets that already have a version (e.g. Teams bot secret may come later)
 SECRETS=""
-for s in STATE_SIGNING_KEY SLACK_CLIENT_SECRET SLACK_SIGNING_SECRET MS_CLIENT_SECRET GOOGLE_OAUTH_CLIENT_SECRET TEAMS_BOT_CLIENT_SECRET; do
-  if [ -n "$(gcloud secrets versions list "$s" --project "$PROJECT_ID" --limit=1 --format='value(name)' 2>/dev/null)" ]; then
+for s in $(secret_settings); do
+  if has_value "$s"; then
     SECRETS="${SECRETS:+$SECRETS,}$s=$s:latest"
   else
     echo "   (secret $s has no value yet - skipped)"
