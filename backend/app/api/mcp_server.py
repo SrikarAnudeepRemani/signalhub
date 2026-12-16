@@ -15,18 +15,17 @@ from fastapi.encoders import jsonable_encoder
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
+from app.connectors.registry import names, signal_name
 from app.core.auth import Principal, bearer_from_header, resolve_token
 from app.core.services import connections, items
 from app.core.services.overview import overview
-from app.core.signals import SIGNALS
 
 INSTRUCTIONS = (
-    "SignalHub captures a user's information from 8 signals in near real time: Slack, Microsoft Teams, "
-    "Outlook Mail, Apple Mail (iCloud), Apple Siri voice notes, Google Android calls/voice notes, Google Calendar "
-    "and Outlook Calendar. Use get_overview for questions about today or the next meetings, list_signals to see what "
-    "is connected, get_recent_items / search_items to answer "
-    "questions about recent messages, emails, meetings, calls and voice notes, and connect_signal / "
-    "disconnect_signal to manage connections. Always cite the signal and time of items you use."
+    f"SignalHub captures what is new for a user, in near real time, from these signals: {names()}. "
+    "Use get_overview for questions about today or the next meetings, list_signals to see what is connected, "
+    "get_recent_items / search_items to answer questions about recent messages, emails, meetings, calls and voice "
+    "notes, and connect_signal / disconnect_signal to manage connections. Always cite the signal and time of items "
+    "you use."
 )
 
 mcp = MCPServer(name="SignalHub", instructions=INSTRUCTIONS, version="0.1.0")
@@ -52,33 +51,31 @@ def _pick(row: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     return jsonable_encoder({k: row[k] for k in keys if row.get(k) not in (None, "", {}, [])})
 
 
-@mcp.tool(description="List the 8 SignalHub signals with connection status, item counts and average capture latency.")
+@mcp.tool(description="List all SignalHub signals with connection status, item counts and average capture latency.")
 async def list_signals(ctx: Context) -> list[dict[str, Any]]:
     p = await _principal(ctx)
     return [_pick(r, _STATUS_KEYS) for r in await connections.list_status(p.uid)]
 
 
-@mcp.tool(description="Get the status of one signal, e.g. 'slack', 'outlook_mail', 'google_calendar', 'siri'.")
+@mcp.tool(description=f"Get the status of one signal, by name: {names()}.")
 async def get_signal_status(signal: str, ctx: Context) -> dict[str, Any]:
     p = await _principal(ctx)
     return _pick(await connections.get_status(p.uid, connections.parse_signal(signal)), _STATUS_KEYS)
 
 
 @mcp.tool(
-    description="Start connecting a signal. For Slack, Teams, Outlook and Google Calendar this returns a sign-in "
-    "link the user must open. Apple Mail, Siri and Android must be set up in the SignalHub app."
+    description="Start connecting a signal. Returns a sign-in link the user must open, or says that this signal has "
+    "to be set up in the SignalHub app."
 )
 async def connect_signal(signal: str, ctx: Context) -> dict[str, Any]:
     p = await _principal(ctx)
     sid = connections.parse_signal(signal)
-    info = SIGNALS[sid]
-    if info.connect_kind != "oauth":
-        need = "an app password" if info.connect_kind == "form" else "your phone"
-        return {"signal": sid.value, "action": "open_app",
-                "message": f"{info.name} needs {need}; connect it in the SignalHub app or Teams tab."}
-    start = await connections.begin_connect(p.uid, sid, surface="mcp")
-    return {"signal": sid.value, "action": "open_link", "url": start.auth_url,
-            "message": f"Open this link to connect {info.name} (valid for 15 minutes)."}
+    url = await connections.sign_in_link(p.uid, sid, surface="mcp")
+    if not url:
+        return {"signal": sid, "action": "open_app",
+                "message": f"{signal_name(sid)} needs a few steps. Connect it in the SignalHub app or Teams tab."}
+    return {"signal": sid, "action": "open_link", "url": url,
+            "message": f"Open this link to connect {signal_name(sid)} (valid for 15 minutes)."}
 
 
 @mcp.tool(description="Disconnect a signal: stops capture and revokes access. delete_data=true also deletes its items.")
@@ -100,14 +97,14 @@ async def get_overview(ctx: Context, timezone: str | None = None) -> dict[str, A
 @mcp.tool(description="Most recent captured items (messages, emails, calendar events, calls, voice notes), newest first.")
 async def get_recent_items(ctx: Context, signal: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     p = await _principal(ctx)
-    sid = connections.parse_signal(signal).value if signal else None
+    sid = connections.parse_signal(signal) if signal else None
     return [_pick(r, _ITEM_KEYS) for r in await items.recent(p.uid, sid, max(1, min(limit, 50)))]
 
 
 @mcp.tool(description="Keyword search across captured items (titles, text, senders). Optionally filter by signal.")
 async def search_items(query: str, ctx: Context, signal: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     p = await _principal(ctx)
-    sid = connections.parse_signal(signal).value if signal else None
+    sid = connections.parse_signal(signal) if signal else None
     return [_pick(r, _ITEM_KEYS) for r in await items.search(p.uid, query, sid, max(1, min(limit, 50)))]
 
 

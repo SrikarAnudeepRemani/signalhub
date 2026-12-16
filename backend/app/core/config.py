@@ -1,5 +1,6 @@
 """Runtime configuration (12-factor: everything comes from env vars / Secret Manager)."""
 
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,7 +38,7 @@ class Settings(BaseSettings):
     poll_interval_seconds: int = 60
     renew_window_minutes: int = 30
 
-    # ---- secrets (Secret Manager in prod) ---------------------------------------------------
+    # ---- secrets (Secret Manager in prod). The two defaults are only for running it on your own computer ----
     state_signing_key: str = "dev-only-state-key-change-me"
     local_encryption_key: str = "dev-only-local-encryption-key"
 
@@ -82,4 +83,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    # K_SERVICE is set by Cloud Run. The default key is public, so anyone could sign their own sign-in state with it
+    if os.environ.get("K_SERVICE") and settings.state_signing_key == Settings.model_fields["state_signing_key"].default:
+        raise RuntimeError("STATE_SIGNING_KEY is not set. Run infra/push-secrets.sh, then infra/deploy.sh.")
+    return settings

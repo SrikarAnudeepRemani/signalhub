@@ -5,7 +5,6 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { Platform, useColorScheme } from 'react-native';
 
 import { onTeamsTheme } from '@/lib/platform/teams';
-import type { Category } from '@/lib/types';
 
 const light = {
   bg: '#F5F7FA',
@@ -36,8 +35,8 @@ const light = {
   overlay: 'rgba(15, 31, 61, 0.45)',
   shadow: '0px 1px 2px rgba(15, 31, 61, 0.05)',
   shadowRaised: '0px 12px 32px rgba(15, 31, 61, 0.18)',
-  /** Chart colours, checked for colour-blind readers against `surface`. */
-  category: { messaging: '#257DE0', email: '#F47230', voice: '#00B894', calendar: '#F2A600' } as Record<Category, string>,
+  /** Chart colours in the order of the groups, checked for colour-blind readers against `surface`. */
+  series: ['#257DE0', '#F47230', '#00B894', '#F2A600'],
 };
 
 export type Palette = typeof light;
@@ -70,7 +69,7 @@ const dark: Palette = {
   overlay: 'rgba(3, 7, 16, 0.66)',
   shadow: '0px 1px 2px rgba(0, 0, 0, 0.25)',
   shadowRaised: '0px 12px 32px rgba(0, 0, 0, 0.5)',
-  category: { messaging: '#338CED', email: '#E76624', voice: '#00A888', calendar: '#D28E05' },
+  series: ['#338CED', '#E76624', '#00A888', '#D28E05'],
 };
 
 export const radius = { sm: 8, md: 10, lg: 14, full: 999 };

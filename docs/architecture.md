@@ -1,71 +1,84 @@
 # Architecture
 
-## Goals and constraints
-- Capture 8 heterogeneous signals in **near real time** into **one central store**, for **up to 100 users** (Phase 1).
-- Offer the same features in the **mobile app**, **Microsoft Teams** and **Glean** (Phase 2), with as much **code reuse** as possible.
-- Run on **GCP**, at the **lowest cost that is still a proper architecture**: serverless, secure, observable, and able to scale past 100 users without a redesign.
+## Goals
+- Capture very different signals in **near real time** into **one database**, for **up to 100 users**.
+- Offer the same features in the app, in Microsoft Teams and in Glean, with as little separate code as possible.
+- Run on Google Cloud at the lowest cost that is still a sound design: serverless, secure, and able to grow.
 
-## Components
-| Component | Runtime | Responsibility |
+## Parts
+| Part | Runs on | What it does |
 |---|---|---|
-| `api` | Cloud Run (public), FastAPI | REST for the app and Teams tab, OAuth callbacks, provider webhooks, device ingest, Teams bot (`/api/messages`), MCP server (`/mcp`) |
-| `worker` | Cloud Run (private, same image) | Pub/Sub push consumer: runs connectors, normalizes to `CapturedItem`, saves idempotently, updates stats, sends fan-out (Teams cards). Also runs the Scheduler jobs `/jobs/poll` and `/jobs/renew` |
-| Pub/Sub `signal-events` | Managed | Decouples webhook replies from processing. Retries with backoff and sends failures to a dead-letter topic after 5 attempts |
-| Cloud Scheduler | Managed | Every minute: poll due connections (Teams, Apple Mail, any push fallback). Every 15 min: renew Graph subscriptions and Google channels |
-| Firestore | Managed | Users, connections (the live status board), items (the live feed, with 30-day expiry), secrets, routes |
-| Cloud KMS | Managed | Encrypts per-user OAuth tokens and IMAP app passwords |
-| Firebase Auth | Managed | Email/password sign-in; the backend verifies ID tokens |
-| Firebase Hosting | Managed | The Expo web build (the Teams tab) plus the privacy and terms pages |
-| Expo app | iOS / Android / web | Registration and login, signals board, live feed, connect flows, Android call-log module, voice notes |
+| `api` | Cloud Run, public | REST for the app and the Teams tab, sign-in callbacks, webhooks, items from devices, Teams bot (`/api/messages`), MCP server (`/mcp`), signal list (`/v1/catalog`) |
+| `worker` | Cloud Run, private, same image | Reads Pub/Sub messages, runs the connectors, saves items, updates the status, tells the Teams bot. Also runs the two scheduled jobs |
+| `signal-events` | Pub/Sub | Sits between the webhook and the work. Failed work is tried 5 times, then kept in a dead-letter topic |
+| Two jobs | Cloud Scheduler | Every minute: check the signals without live notifications. Every 15 minutes: renew subscriptions that expire soon |
+| Database | Firestore | Accounts, connection status, items, encrypted sign-in keys, and the lookup from webhook to user |
+| Key | Cloud KMS | Encrypts every user's sign-in keys and app passwords |
+| Accounts | Firebase Auth | Email and password sign-in. The API checks the token on every request |
+| Website | Firebase Hosting | The web app, which is also the Teams tab and the iPhone Home Screen app |
+| App | Expo | Overview, feed, signals and settings. On Android also phone calls and voice notes |
 
-## Connector model
-```
-Connector (base.py)
- ├─ begin_connect()     -> OAuth URL | form fields | device token
- ├─ complete_oauth/form -> encrypted credentials (SecretVault -> KMS)
- ├─ on_connected()      -> saved position + subscription/watch + small backfill
- ├─ sync()              -> pull everything since the saved position  <- called by push events AND polls
- ├─ handle(event)       -> default: sync(); Slack/device: the payload is the item
- ├─ renew()             -> renew Graph subscription / Google channel
- └─ disconnect()        -> unsubscribe, revoke, wipe secrets
+## One list of signals
+Each connector declares its own name, group, sign-in, connect page and webhook. `registry.py` collects them, and
+everything else reads that list.
+
+```mermaid
+flowchart LR
+  C["connectors/*.py<br/>one file per signal"] --> R["registry.py"]
+  R --> API["REST, webhooks, jobs"]
+  R --> BOT["Teams bot"]
+  R --> MCP["MCP server"]
+  R --> CAT["GET /v1/catalog"] --> APP["app, website, Teams tab"]
 ```
 
-| Signal | Mode | Saved position | Shared code |
+The app starts with a copy made by the same server code, then refreshes it. So the first page does not wait for the
+network, and a new signal appears without a new version of the app. See [adding-a-signal.md](adding-a-signal.md).
+
+## Connectors
+```
+Connector                  one signal: info, setup(), sync(), handle(), disconnect()
+ ├─ OAuthConnector         sign-in window, tokens, refresh
+ ├─ PushConnector          subscribe, renew, or check every minute when the provider refuses
+ ├─ CalendarConnector      events as items, and the next meetings
+ ├─ DeviceConnector        a key for a device that sends its own items
+ └─ GraphDeltaConnector    Microsoft Graph: notification, then "what changed since the last time?"
+```
+
+| Signal | Built from | Notification | Saved position |
 |---|---|---|---|
-| Slack | push (the event is the item) | (none) | `oauth.py` |
-| Outlook Mail / Outlook Calendar | push → delta | `deltaLink` | `msgraph.GraphPushConnector` (one base for both) |
-| Teams | poll | last message time | `msgraph.GraphClient` + `MicrosoftOAuthMixin` |
-| Google Calendar | push → sync | `syncToken` | `oauth.py` |
-| Apple Mail | poll | UIDVALIDITY + last UID | (none) |
-| Siri / Android | device | (none) | `device.DeviceConnector` (one base for both) |
+| Slack | OAuth | the event is the item | none |
+| Microsoft Teams | OAuth + Push (Microsoft) | one subscription for all chats of the user | time of the last message |
+| Outlook Mail | GraphDelta | Graph subscription | `deltaLink` |
+| Outlook Calendar | Calendar + GraphDelta | Graph subscription | `deltaLink` |
+| Google Calendar | Calendar + OAuth + Push | Google channel | `syncToken` |
+| Apple Mail | form with app password | none, checked every minute | last message number |
+| Apple Siri, Google Android | Device | the request is the item | none |
 
-**Mode is set per connection.** If a push subscription cannot be created, the connector switches that connection to `poll`. It keeps capturing through the same `sync()` and shows a notice in the app.
+**Live or checked is decided per connection.** When a subscription can't be created, that connection is checked
+every minute with the same `sync()`, and the app shows a note.
 
-## Flow 1: connecting a signal (OAuth)
+## Connecting a signal
 ```mermaid
 sequenceDiagram
-  participant U as User (app / Teams tab)
+  participant U as Person (app or Teams tab)
   participant A as api
-  participant P as Provider (Slack/Microsoft/Google)
-  participant Q as Pub/Sub
+  participant P as Slack, Microsoft or Google
   participant W as worker
   participant F as Firestore
-  U->>A: POST /v1/connections/{signal}/connect {returnTo}
-  A->>F: routes/oauth:{nonce} (verifier, returnTo; single use, 15 min)
-  A-->>U: authUrl (state = signed JWT carrying the nonce, PKCE challenge)
-  U->>P: consent (system browser / Teams popup)
-  P->>A: GET /oauth/callback/{provider}?code&state
-  A->>P: exchange code (+PKCE verifier)
-  A->>F: secrets/{uid}_{signal} (KMS ciphertext) · connections/{signal}=connected
-  A->>Q: publish {type: connected}
-  A-->>U: redirect to signalhub://connected (app) or /connected (web)
-  Q->>W: push
-  W->>P: initial delta / syncToken, create subscription / watch channel
-  W->>F: cursor, subscription expiry, small backfill
-  F-->>U: live listener: status "Connected", backfilled items appear
+  U->>A: connect
+  A->>F: remember this attempt (one use, 15 minutes)
+  A-->>U: address of the sign-in page
+  U->>P: sign in and allow reading
+  P->>A: callback with a code
+  A->>P: exchange the code for tokens
+  A->>F: encrypted tokens, status "connected"
+  A->>W: connected (Pub/Sub)
+  W->>P: set the starting position and subscribe
+  W->>F: position, expiry, a few recent items
+  F-->>U: the card turns to "Connected" by itself
 ```
 
-## Flow 2: push capture ("the webhook is a doorbell")
+## Capturing an item
 ```mermaid
 sequenceDiagram
   participant P as Provider
@@ -73,64 +86,45 @@ sequenceDiagram
   participant Q as Pub/Sub
   participant W as worker
   participant F as Firestore
-  participant M as App / Teams tab
-  P->>A: change notification
-  A->>A: verify (clientState / channel token / Slack HMAC)
-  A->>Q: publish {uid, signal, type: webhook}
-  A-->>P: 2xx in < 100 ms
-  Q->>W: push (OIDC)
-  W->>P: GET changes since the saved position (token decrypted via KMS, cached 5 min)
-  W->>F: create items (fixed ids) · update connection stats + latency
-  F-->>M: onSnapshot -> item appears with "captured in 2.1 s"
+  participant U as App or Teams tab
+  P->>A: something changed
+  A->>A: is it really the provider?
+  A->>Q: publish
+  A-->>P: answer at once
+  Q->>W: deliver
+  W->>P: what is new since the saved position?
+  W->>F: save items, position and speed
+  F-->>U: the item appears, with its capture time
 ```
+Siri and Android send the item itself to `/v1/ingest/device` with a key that belongs to one signal. From Pub/Sub on,
+the path is the same.
 
-## Flow 3: device capture (Siri / Android)
-```mermaid
-sequenceDiagram
-  participant S as Siri Shortcut / Android app
-  participant A as api
-  participant Q as Pub/Sub
-  participant W as worker
-  participant F as Firestore
-  S->>A: POST /v1/ingest/device (Bearer device token)
-  A->>A: token hash -> user; connection must be connected
-  A->>Q: publish {type: device, payload}
-  A-->>S: 202
-  Q->>W: push
-  W->>F: voice_note / call item
-```
-
-## Reliability
-| Concern | Mechanism |
+## What happens when something fails
+| Problem | Answer |
 |---|---|
-| Provider timeouts (Slack 3 s) | Webhooks only verify and publish. The work happens in the worker |
-| At-least-once delivery | Fixed item IDs (`create()` fails quietly on duplicates); events are processed idempotently |
-| Missed webhooks | Every push signal has a saved position, so the next sync catches up. Graph `missed` lifecycle events trigger a sync |
-| Expiring subscriptions | The renew job runs every 15 min for anything expiring within 30 min. Graph `reauthorizationRequired` / `subscriptionRemoved` are handled |
-| Revoked consent | The provider returns 401, the connection is marked `error` ("Reconnect required") and the event is acknowledged |
-| Poison messages | 5 attempts, then the dead-letter topic `signal-events-dlq`, which raises an alert |
-| Push unavailable | The connection switches to 60 s polling automatically |
+| A provider wants an answer within seconds (Slack: 3) | The webhook only checks and publishes. The work happens in the worker |
+| The same event arrives twice | The item id is made from the provider's id, so the second one changes nothing |
+| A notification gets lost | The next sync starts from the saved position and finds the item |
+| A subscription is about to expire | The renew job looks every 15 minutes |
+| A person removed the access | The status becomes "Needs attention", with a button to reconnect |
+| An event keeps failing | After 5 tries it goes to the dead-letter topic |
+| The provider refuses live notifications | That connection is checked every minute |
 
 ## Security
-- **Authentication:**
-  - Firebase ID tokens for the app and the Teams tab.
-  - Personal API tokens for MCP clients.
-  - Device tokens for Siri and Android, which can **only ingest**.
-  - All tokens are random 256-bit values, stored as SHA-256 hashes.
-- **Secrets:**
-  - Per-user credentials are encrypted with KMS in `secrets/`, which clients can't read.
-  - App secrets live in Secret Manager and are mounted into Cloud Run.
-- **Network:** the worker is `--no-allow-unauthenticated`; only the invoker service account (Pub/Sub push and Scheduler, via OIDC) can call it.
-- **Least privilege:**
-  - Read-only scopes.
-  - Each service account has only the roles it needs (Firestore user, Pub/Sub publisher, KMS encrypt/decrypt on one key, Secret Manager accessor).
+- **Who may do what:** Firebase tokens for people, personal keys for assistants, and device keys that can only add
+  items. Keys are random, stored as hashes, and can be removed.
+- **Sign-in keys of the connected apps:** encrypted with KMS, in a collection that no client can read.
+- **Server keys:** in Secret Manager. The server does not start on Cloud Run with the public test key.
+- **Worker:** only Pub/Sub and the scheduler can call it.
+- **Least access:** read-only permissions at the providers, and only the needed roles for each service account.
 
-## Scaling beyond 100 users
-- Cloud Run scales horizontally. The caps (`max-instances=3`) are cost guards and can be raised.
-- Firestore data is partitioned per user, and every query is per user, so no hot spots.
-- **Next steps:**
-  - Split fan-out into an `items-captured` topic.
-  - Run an IMAP IDLE worker (Cloud Run worker pool) to replace polling.
-  - Use Graph push for Teams chats where it is supported.
-  - Fan Slack events out to multiple users in one workspace (`apps.event.authorizations.list`).
-  - Pin Pub/Sub ordering keys to each connection.
+## Cost
+Calculated from list prices for 100 users with every signal connected: about **$13 a month**. The largest part is
+checking 100 Apple mailboxes every minute. Everything else stays within or near the free tiers, because Cloud Run
+costs nothing when idle and live updates are small reads. A warm server for a demo day adds $0.32 a day.
+
+## Growing beyond 100 users
+- Cloud Run adds instances by itself. `max-instances=3` is only a cost guard.
+- All data is stored per user, and every query is per user, so there is no shared bottleneck.
+- Next steps: keep one open connection per mailbox instead of checking every minute (IMAP IDLE), and send one Slack
+  event to several users of the same workspace.

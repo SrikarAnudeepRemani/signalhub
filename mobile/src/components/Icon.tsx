@@ -11,7 +11,7 @@ export type { IconName };
 export function Icon({ name, size = 18, color, stroke = 2 }: { name: IconName; size?: number; color: ColorValue; stroke?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round">
-      {ICONS[name].map(([shape, attributes], i) => {
+      {(ICONS[name] ?? ICONS.radio).map(([shape, attributes], i) => {
         const Shape = SHAPE[shape] as typeof Path;
         return <Shape key={i} {...attributes} />;
       })}

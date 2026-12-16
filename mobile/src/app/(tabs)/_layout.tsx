@@ -3,8 +3,9 @@ import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';
 
 import { AppNav } from '@/components/AppNav';
-import { isAndroid, startCallCapture } from '@/lib/android';
+import { startCallCapture } from '@/lib/android';
 import { useAuth } from '@/lib/auth';
+import { useCatalog } from '@/lib/catalog';
 import { useLayout } from '@/lib/layout';
 import { useConnections } from '@/lib/live';
 import { useTheme } from '@/theme';
@@ -14,12 +15,13 @@ export default function TabsLayout() {
   const { c } = useTheme();
   const { phone } = useLayout();
   const { connections } = useConnections(user?.uid);
-  const androidConnected = connections.android?.status === 'connected';
+  const { thisPhone } = useCatalog();
+  const capturing = !!thisPhone && connections[thisPhone.id]?.status === 'connected';
 
-  // Android: capture calls in near real time while the app is alive (ContentObserver + on resume).
+  // Calls on this phone are captured while the app is alive, and caught up when it opens again
   useEffect(() => {
-    if (isAndroid && androidConnected) return startCallCapture();
-  }, [androidConnected]);
+    if (capturing) return startCallCapture();
+  }, [capturing]);
 
   if (!loading && !user) return <Redirect href="/login" />;
 

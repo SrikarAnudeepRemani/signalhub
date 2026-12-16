@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 import time
 
+from app.connectors.registry import signal_name
 from app.core.context import AppContext
 from app.core.models import CapturedItem
-from app.core.signals import SIGNALS
+from app.core.signals import CATEGORIES
 
 log = logging.getLogger(__name__)
-_ICONS = {"messaging": "💬", "email": "✉️", "voice": "🎙️", "calendar": "📅"}
 _MIN_INTERVAL_SECONDS = 10
 _last_sent: dict[str, float] = {}
 _bot = None
@@ -44,9 +44,8 @@ async def notify_new_items(ctx: AppContext, uid: str, new_items: list[CapturedIt
     _last_sent[uid] = now
     lines = []
     for i in live[:3]:
-        name = SIGNALS[i.signal].name
         snippet = i.body.replace("\n", " ")[:90]
-        lines.append(f"- {_ICONS.get(i.category, '•')} **{i.title}** — {snippet} _({name})_")
+        lines.append(f"- {CATEGORIES[i.category].emoji} **{i.title}** — {snippet} _({signal_name(i.signal)})_")
     more = f"\n\n…and {len(live) - 3} more" if len(live) > 3 else ""
     text = f"🔔 **{len(live)} new item{'s' if len(live) > 1 else ''} captured**\n\n" + "\n".join(lines) + more
     bot = await _get_bot(ctx)

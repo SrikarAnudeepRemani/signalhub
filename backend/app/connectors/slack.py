@@ -4,27 +4,33 @@ so there is no cursor; idempotency comes from the deterministic id (team:channel
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from app.connectors.base import Connector, ConnectResult
-from app.connectors.oauth import SLACK, exchange_code, start_oauth
-from app.core.errors import AppError, ReauthRequired, TransientError
-from app.core.models import Actor, ConnectStart, Kind, make_item
-from app.core.signals import SignalId
-from app.core.vault import SecretRecord
+from fastapi import APIRouter, Request
+from slack_sdk.signature import SignatureVerifier
 
-if TYPE_CHECKING:
-    from app.core.context import AppContext
+from app.connectors.http import ApiClient
+from app.connectors.oauth import OAuthConnector, OAuthProvider
+from app.core.context import get_ctx
+from app.core.errors import AppError, ReauthRequired
+from app.core.models import Actor, Kind, Mode
+from app.core.signals import SignalInfo
 
 log = logging.getLogger(__name__)
+router = APIRouter()
 
-USER_SCOPES = [
-    "channels:history", "groups:history", "im:history", "mpim:history",
-    "users:read", "channels:read", "groups:read", "im:read", "mpim:read",
-]
+SLACK = OAuthProvider(
+    "slack",
+    authorize_url="https://slack.com/oauth/v2/authorize",
+    token_url="https://slack.com/api/oauth.v2.access",
+    client_id_setting="slack_client_id",
+    client_secret_setting="slack_client_secret",
+    use_pkce=False, scope_param="user_scope", scope_sep=",",
+)
 _SKIP_SUBTYPES = {
     "message_changed", "message_deleted", "channel_join", "channel_leave", "channel_topic",
     "channel_purpose", "channel_name", "bot_add", "bot_remove", "group_join", "group_leave",
@@ -35,84 +41,110 @@ _BARE_LINK = re.compile(r"<(https?://[^>]+)>")
 _CHANNEL = re.compile(r"<#C[A-Z0-9]+\|([^>]*)>")
 
 
-async def slack_api(ctx: AppContext, method: str, token: str, **params: str) -> dict[str, Any]:
-    resp = await ctx.http.post(
-        f"https://slack.com/api/{method}", data=params, headers={"Authorization": f"Bearer {token}"}
+@router.post("/webhooks/slack")
+async def slack_events(request: Request):
+    """Verify -> find the users this event is for -> publish -> answer within Slack's 3 seconds."""
+    ctx = get_ctx()
+    if not ctx.settings.slack_signing_secret:
+        raise AppError(503, "not_configured", "Slack is not configured")
+    raw = await request.body()
+    if not SignatureVerifier(ctx.settings.slack_signing_secret).is_valid_request(raw, dict(request.headers)):
+        raise AppError(401, "bad_signature", "Invalid Slack signature")
+    payload = json.loads(raw)
+    if payload.get("type") == "url_verification":
+        return {"challenge": payload.get("challenge")}
+    if payload.get("type") != "event_callback":
+        return {"ok": True}
+    team = payload.get("team_id")
+    for auth in (payload.get("authorizations") or [])[:10]:
+        route = await ctx.store.get_route(f"slack:{auth.get('team_id') or team}:{auth.get('user_id')}")
+        if route:
+            await ctx.bus.publish({
+                "type": "webhook", "uid": route["uid"], "signal": route["signal"],
+                "payload": {"event": payload.get("event"), "team_id": team, "event_id": payload.get("event_id")},
+            })
+    return {"ok": True}
+
+
+class SlackClient(ApiClient):
+    name = "Slack"
+    base_url = "https://slack.com/api"
+    provider = SLACK
+
+    async def call(self, method: str, **params: str) -> dict[str, Any]:
+        """Slack reports most errors in a normal answer: {"ok": false, "error": "..."}."""
+        body = await self.request("POST", f"/{method}", data=params)
+        if not body.get("ok"):
+            if body.get("error") in ("invalid_auth", "token_revoked", "account_inactive", "not_authed"):
+                raise ReauthRequired(f"Slack: {body.get('error')}")
+            log.warning("slack api %s failed: %s", method, body.get("error"))
+        return body
+
+
+class SlackConnector(OAuthConnector):
+    info = SignalInfo(
+        id="slack", name="Slack", category="messaging", provider="Slack", mode=Mode.PUSH, connect="oauth",
+        description="Channels, private channels and direct messages",
     )
-    if resp.status_code == 429 or resp.status_code >= 500:
-        raise TransientError(f"Slack {method} {resp.status_code}")
-    body = resp.json()
-    if not body.get("ok"):
-        if body.get("error") in ("invalid_auth", "token_revoked", "account_inactive", "not_authed"):
-            raise ReauthRequired(f"Slack: {body.get('error')}")
-        log.warning("slack api %s failed: %s", method, body.get("error"))
-    return body
-
-
-class SlackConnector(Connector):
-    signal = SignalId.SLACK
+    webhooks = router
+    provider = SLACK
+    scopes = [
+        "channels:history", "groups:history", "im:history", "mpim:history",
+        "users:read", "channels:read", "groups:read", "im:read", "mpim:read",
+    ]
 
     def __init__(self) -> None:
-        self._names: dict[str, str] = {}  # small per-instance cache (user/channel ids -> names)
+        self._people: dict[str, str] = {}  # small per-instance caches: id -> name
+        self._conversations: dict[str, dict[str, Any]] = {}
 
-    async def begin_connect(self, ctx, uid, return_to):
-        url = await start_oauth(ctx, SLACK, uid=uid, signal=self.signal.value, scopes=USER_SCOPES, return_to=return_to)
-        return ConnectResult(ConnectStart(signal=self.signal, kind="oauth", auth_url=url))
-
-    async def complete_oauth(self, ctx, uid, code, verifier):
-        tok = await exchange_code(ctx, SLACK, code, verifier)
-        user = tok.get("authed_user") or {}
-        team = tok.get("team") or {}
+    def credentials(self, tok):
+        user, team = tok.get("authed_user") or {}, tok.get("team") or {}
         if not user.get("access_token"):
             raise AppError(400, "oauth_failed", "Slack did not return a user token")
-        auth = await slack_api(ctx, "auth.test", user["access_token"])
-        rec = SecretRecord(
-            uid=uid, signal=self.signal.value,
-            credentials={
-                "access_token": user["access_token"], "slack_user_id": user.get("id"),
-                "team_id": team.get("id"), "team_name": team.get("name"), "team_url": auth.get("url"),
-            },
-        )
+        return {
+            "access_token": user["access_token"], "slack_user_id": user.get("id"),
+            "team_id": team.get("id"), "team_name": team.get("name"),
+        }
+
+    async def account(self, ctx, rec, tok):
+        creds = rec.credentials
+        creds["team_url"] = (await SlackClient(ctx, rec).call("auth.test")).get("url")
         await ctx.store.put_route(
-            f"slack:{team.get('id')}:{user.get('id')}", {"type": "slack", "uid": uid, "signal": self.signal.value}
+            f"slack:{creds['team_id']}:{creds['slack_user_id']}", {"type": "slack", "uid": rec.uid, "signal": rec.signal}
         )
-        return rec, team.get("name") or "Slack workspace"
+        return creds["team_name"] or "Slack workspace"
 
     async def disconnect(self, ctx, conn, rec):
         if rec and rec.credentials.get("access_token"):
             try:
-                await slack_api(ctx, "auth.revoke", rec.credentials["access_token"])
+                await SlackClient(ctx, rec).call("auth.revoke")
             except Exception:
                 log.warning("slack auth.revoke failed (ignored)")
 
-    async def _user_name(self, ctx, token: str, user_id: str | None) -> str | None:
+    async def _person(self, client: SlackClient, user_id: str | None) -> str | None:
         if not user_id:
             return None
-        if user_id not in self._names:
-            body = await slack_api(ctx, "users.info", token, user=user_id)
-            u = body.get("user") or {}
+        if user_id not in self._people:
+            u = (await client.call("users.info", user=user_id)).get("user") or {}
             prof = u.get("profile") or {}
-            self._names[user_id] = prof.get("display_name") or prof.get("real_name") or u.get("name") or user_id
-        return self._names[user_id]
+            self._people[user_id] = prof.get("display_name") or prof.get("real_name") or u.get("name") or user_id
+        return self._people[user_id]
 
-    async def _channel_label(self, ctx, token: str, channel: str, channel_type: str | None) -> str:
-        key = f"ch:{channel}"
-        if key not in self._names:
-            body = await slack_api(ctx, "conversations.info", token, channel=channel)
-            ch = body.get("channel") or {}
+    async def _conversation(self, client: SlackClient, channel: str, channel_type: str | None) -> dict[str, Any]:
+        if channel not in self._conversations:
+            ch = (await client.call("conversations.info", channel=channel)).get("channel") or {}
             if channel_type == "im" or ch.get("is_im"):
-                other = await self._user_name(ctx, token, ch.get("user"))
-                label = f"DM with {other}" if other else "Direct message"
+                found = {"type": "direct", "name": await self._person(client, ch.get("user"))}
             elif channel_type == "mpim" or ch.get("is_mpim"):
-                label = "Group DM"
+                found = {"type": "group", "name": None}
             else:
-                label = f"#{ch.get('name') or channel}"
-            self._names[key] = label
-        return self._names[key]
+                found = {"type": "channel", "name": f"#{ch.get('name') or channel}"}
+            self._conversations[channel] = found
+        return self._conversations[channel]
 
-    async def _plain_text(self, ctx, token: str, text: str) -> str:
+    async def _plain_text(self, client: SlackClient, text: str) -> str:
         for user_id in set(_USER_MENTION.findall(text)):
-            name = await self._user_name(ctx, token, user_id)
+            name = await self._person(client, user_id)
             text = re.sub(rf"<@{user_id}(?:\|[^>]*)?>", f"@{name}", text)
         text = _CHANNEL.sub(r"#\1", text)
         text = _LINK.sub(r"\2 (\1)", text)
@@ -124,20 +156,21 @@ class SlackConnector(Connector):
         ev = payload.get("event") or {}
         if ev.get("type") != "message" or ev.get("subtype") in _SKIP_SUBTYPES or not ev.get("ts"):
             return []
-        creds = rec.credentials
-        token = creds["access_token"]
+        client, creds = SlackClient(ctx, rec), rec.credentials
         channel, ts = ev.get("channel"), ev["ts"]
         team = payload.get("team_id") or creds.get("team_id")
-        author = await self._user_name(ctx, token, ev.get("user")) or (ev.get("bot_profile") or {}).get("name")
+        author = await self._person(client, ev.get("user")) or (ev.get("bot_profile") or {}).get("name")
+        chat = await self._conversation(client, channel, ev.get("channel_type"))
+        fallback = {"direct": "Direct message", "group": "Group DM"}.get(chat["type"], "Slack message")
         team_url = (creds.get("team_url") or "").rstrip("/")
         return [
-            make_item(
-                user_id=rec.uid, signal=self.signal, kind=Kind.MESSAGE, external_id=f"{team}:{channel}:{ts}",
-                title=await self._channel_label(ctx, token, channel, ev.get("channel_type")),
-                body=await self._plain_text(ctx, token, ev.get("text") or ""),
+            self.item(
+                rec.uid, kind=Kind.MESSAGE, external_id=f"{team}:{channel}:{ts}",
+                title=f"DM with {chat['name']}" if chat["type"] == "direct" and chat["name"] else chat["name"] or fallback,
+                body=await self._plain_text(client, ev.get("text") or ""),
                 actor=Actor(name=author, address=ev.get("user")),
                 occurred_at=datetime.fromtimestamp(float(ts), UTC),
                 source_url=f"{team_url}/archives/{channel}/p{ts.replace('.', '')}" if team_url else None,
-                metadata={"channel": channel, "channelType": ev.get("channel_type"), "threadTs": ev.get("thread_ts")},
+                metadata={"conversation": chat, "channel": channel, "threadTs": ev.get("thread_ts")},
             )
         ]

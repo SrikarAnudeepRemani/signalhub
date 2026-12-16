@@ -7,7 +7,6 @@ import time
 
 import httpx
 
-from app.core.signals import SignalId
 from tests.helpers import items_for, seed_connection
 
 SIGNING_SECRET = "slack-signing-secret"
@@ -28,7 +27,7 @@ async def test_slack_url_verification_and_bad_signature(client):
 
 
 async def test_slack_message_event_is_captured_once(client, ctx, mock_http):
-    await seed_connection("u1", SignalId.SLACK, credentials={
+    await seed_connection("u1", "slack", credentials={
         "access_token": "xoxp-1", "slack_user_id": "U1", "team_id": "T1", "team_url": "https://acme.slack.com/"})
     await ctx.store.put_route("slack:T1:U1", {"type": "slack", "uid": "u1", "signal": "slack"})
     mock_http.post("https://slack.com/api/users.info").mock(
@@ -60,7 +59,7 @@ async def test_graph_validation_handshake(client):
 
 async def test_graph_notification_triggers_delta_sync(client, ctx, mock_http):
     delta = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=A"
-    await seed_connection("u1", SignalId.OUTLOOK_MAIL, cursor={"deltaLink": delta},
+    await seed_connection("u1", "outlook_mail", cursor={"deltaLink": delta},
                           subscription={"id": "sub1", "clientState": "cs"})
     await ctx.store.put_route("graph:sub1", {"type": "graph", "uid": "u1", "signal": "outlook_mail", "clientState": "cs"})
     mock_http.get(delta).mock(return_value=httpx.Response(200, json={
@@ -84,7 +83,7 @@ async def test_graph_notification_triggers_delta_sync(client, ctx, mock_http):
 
 
 async def test_google_calendar_push_triggers_sync(client, ctx, mock_http):
-    await seed_connection("u1", SignalId.GOOGLE_CALENDAR, cursor={"syncToken": "S1"},
+    await seed_connection("u1", "google_calendar", cursor={"syncToken": "S1"},
                           subscription={"channelId": "ch1", "token": "tok"})
     await ctx.store.put_route("gcal:ch1", {"type": "gcal", "uid": "u1", "signal": "google_calendar", "token": "tok"})
     mock_http.get("https://www.googleapis.com/calendar/v3/calendars/primary/events").mock(

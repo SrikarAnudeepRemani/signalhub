@@ -3,33 +3,23 @@
 One subscription per user covers every chat the user is in (`/users/{id}/chats/getAllMessages`, delegated
 `Chat.Read`). Each notification names the new message, so we fetch exactly that one. `sync()` is the safety
 net: it reads chats whose last message is newer than the cursor, and is also what runs every minute if
-Microsoft refuses the subscription (see `switch_to_poll`).
+Microsoft refuses the subscription (see `PushConnector.start_push`).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from datetime import timedelta
 from typing import Any
 
-from app.connectors.base import Connector, switch_to_poll
-from app.connectors.msgraph import (
-    BASE_SCOPES,
-    GraphClient,
-    MicrosoftOAuthMixin,
-    create_subscription,
-    delete_subscription,
-    renew_subscription,
-)
-from app.core.models import Actor, Kind, make_item
-from app.core.signals import SignalId
+from app.connectors.msgraph import BASE_SCOPES, GraphClient, MicrosoftConnector
+from app.core.models import Actor, Kind, Mode
+from app.core.signals import SignalInfo
 from app.core.util import parse_iso, strip_html, to_iso, utcnow
-
-log = logging.getLogger(__name__)
 
 # "chats('19:abc@unq.gbl.spaces')/messages('1612293113399')". Ids are re-checked before use in a URL.
 _MESSAGE_REF = re.compile(r"chats\('([\w:@.\-]+)'\)/messages\('(\d+)'\)$")
+_CHAT_TYPES = {"oneOnOne": ("direct", "Chat"), "group": ("group", "Group chat"), "meeting": ("meeting", "Meeting chat")}
 
 
 def _sender(message: dict[str, Any]) -> str:
@@ -37,13 +27,15 @@ def _sender(message: dict[str, Any]) -> str:
     return ((frm.get("user") or {}).get("displayName") or (frm.get("application") or {}).get("displayName") or "Someone")
 
 
-def _resource(rec) -> str:
-    return f"/users/{rec.credentials['ms_user_id']}/chats/getAllMessages"
-
-
-class TeamsChatConnector(MicrosoftOAuthMixin, Connector):
-    signal = SignalId.TEAMS
+class TeamsChatConnector(MicrosoftConnector):
+    info = SignalInfo(
+        id="teams", name="Microsoft Teams", category="messaging", provider="Microsoft", mode=Mode.PUSH, connect="oauth",
+        description="One-to-one, group and meeting chats",
+    )
     scopes = [*BASE_SCOPES, "Chat.Read"]
+
+    def resource(self, rec):
+        return f"/users/{rec.credentials['ms_user_id']}/chats/getAllMessages"
 
     async def _chats(self, client: GraphClient) -> list[dict[str, Any]]:
         data = await client.request("GET", "/me/chats", params={"$expand": "lastMessagePreview", "$top": "50"})
@@ -60,11 +52,7 @@ class TeamsChatConnector(MicrosoftOAuthMixin, Connector):
             preview = chat.get("lastMessagePreview") or {}
             if preview.get("id") and not preview.get("isDeleted") and not self._own_bot(ctx, chat["id"], preview):
                 items.append(self.to_item(rec.uid, chat, preview, backfill=True))
-        try:
-            await create_subscription(ctx, client, rec, resource=_resource(rec), change_type="created")
-        except Exception as e:
-            log.warning("teams subscription failed; falling back to polling: %s", e)
-            await switch_to_poll(ctx, rec.uid, rec.signal, str(e))
+        await self.start_push(ctx, rec)
         return items
 
     async def handle(self, ctx, conn, rec, event):
@@ -114,15 +102,6 @@ class TeamsChatConnector(MicrosoftOAuthMixin, Connector):
             rec.cursor["since"] = to_iso(newest)
         return items
 
-    async def renew(self, ctx, conn, rec, force=False):
-        await renew_subscription(
-            ctx, GraphClient(ctx, rec), rec, resource=_resource(rec), change_type="created", force=force
-        )
-
-    async def disconnect(self, ctx, conn, rec):
-        if rec:
-            await delete_subscription(ctx, GraphClient(ctx, rec), rec)
-
     @staticmethod
     def _own_bot(ctx, chat_id: str, msg: dict[str, Any] | None = None) -> bool:
         """Our own bot announces captured items in Teams. Capturing that chat would announce it again, forever."""
@@ -133,15 +112,14 @@ class TeamsChatConnector(MicrosoftOAuthMixin, Connector):
         return bot_id in chat_id or app.get("id") == bot_id  # 1:1 chat ids contain both members' ids
 
     def to_item(self, uid: str, chat: dict[str, Any], msg: dict[str, Any], backfill: bool = False):
-        sender = _sender(msg)
-        topic = chat.get("topic")
-        kind_label = {"oneOnOne": "Chat", "group": "Group chat", "meeting": "Meeting chat"}.get(chat.get("chatType"), "Chat")
-        return make_item(
-            user_id=uid, signal=self.signal, kind=Kind.MESSAGE, external_id=f"{chat['id']}:{msg['id']}",
-            title=topic or f"{kind_label} · {sender}",
+        sender, topic = _sender(msg), chat.get("topic")
+        type_, label = _CHAT_TYPES.get(chat.get("chatType"), _CHAT_TYPES["oneOnOne"])
+        return self.item(
+            uid, kind=Kind.MESSAGE, external_id=f"{chat['id']}:{msg['id']}",
+            title=topic or f"{label} · {sender}",
             body=strip_html((msg.get("body") or {}).get("content")),
             actor=Actor(name=sender), occurred_at=parse_iso(msg.get("createdDateTime")),
             source_url=msg.get("webUrl") or chat.get("webUrl"),
-            metadata={"chatId": chat["id"], "chatType": chat.get("chatType")},
+            metadata={"conversation": {"type": type_, "name": topic}, "chatId": chat["id"]},
             backfill=backfill,
         )

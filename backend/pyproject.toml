@@ -1,7 +1,7 @@
 [project]
 name = "signalhub"
 version = "0.1.0"
-description = "SignalHub backend: captures 8 enterprise/personal signals in near real time into one store"
+description = "SignalHub backend: captures signals from many apps in near real time into one store"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

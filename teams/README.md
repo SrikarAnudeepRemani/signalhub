@@ -20,7 +20,7 @@ Teams users get everything without installing the mobile app:
 4. In Teams → **Apps** → *Manage your apps* → **Upload an app** → *Upload a custom app* → select the zip. Custom app uploads must be enabled in the Teams admin center.
 
 ## Bot commands
-`help` · `status` · `recent [signal]` · `search <words>` · `connect <signal>` · `disconnect <signal>`
+`help` · `today` · `status` · `recent [signal]` · `search <words>` · `connect <signal>` · `disconnect <signal>` · `notify on|off`
 
 The bot finds your SignalHub account by your Teams **work email**, so register in the app or tab with that same email.
 

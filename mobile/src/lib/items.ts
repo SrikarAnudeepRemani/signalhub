@@ -1,6 +1,4 @@
-// How one captured item reads on screen. Connectors store neutral titles ("#launch", "Chat · Ana");
-// people read "Priya Sharma in #launch" with the message below it.
-import { SIGNAL_BY_ID } from './signals';
+// How one captured item reads on screen: "Priya Sharma in #launch" with the message below it.
 import { timeRange } from './time';
 import type { Item } from './types';
 
@@ -16,11 +14,9 @@ export function callLength(item: Item): string | null {
 export function headline(item: Item): string {
   const who = item.actor?.name;
   if (item.kind !== 'message' || !who) return item.title;
-  if (item.title.startsWith('DM with') || item.title === 'Direct message' || item.title.startsWith('Chat · ')) return who;
-  if (item.title === 'Group DM') return `${who} in a group message`;
-  if (item.title.startsWith('Group chat · ')) return `${who} in a group chat`;
-  if (item.title.startsWith('Meeting chat · ')) return `${who} in a meeting chat`;
-  return `${who} in ${item.title}`;
+  const { type, name } = item.metadata?.conversation ?? {};
+  if (type === 'direct') return who;
+  return `${who} in ${type === 'group' ? 'a group chat' : type === 'meeting' ? 'a meeting chat' : name || item.title}`;
 }
 
 /** The text below the headline. Calendar connectors start the text with the time in UTC, shown separately here. */
@@ -39,7 +35,7 @@ export function preview(item: Item): { lead: string; rest: string } {
     return { lead: parts.filter(Boolean).join(' · ') || item.actor?.name || 'Event', rest: '' };
   }
   if (item.kind === 'call') return { lead: callLength(item) ?? 'Not answered', rest: '' };
-  if (item.kind === 'voice_note') return { lead: `Spoken on ${textOf(item.metadata?.device) ?? SIGNAL_BY_ID[item.signal]?.name ?? 'your phone'}`, rest: '' };
+  if (item.kind === 'voice_note') return { lead: `Spoken on ${textOf(item.metadata?.device) ?? 'your phone'}`, rest: '' };
   return { lead: item.actor?.name || item.actor?.address || '', rest: body };
 }
 

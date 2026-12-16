@@ -12,18 +12,15 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.connectors.registry import SIGNALS, signal_name
 from app.core.context import get_ctx
 from app.core.models import ConnectionStatus
-from app.core.signals import SIGNALS, Category
+from app.core.signals import CATEGORIES
 from app.core.util import ensure_utc, parse_iso, to_iso, utcnow
 
 HOURS, DAYS = 24, 7
 MAX_ITEMS = 1000  # one week for one person; above this the answer says it is capped
 MAX_UPCOMING = 6
-_NOUNS = {
-    Category.MESSAGING: ("message", "messages"), Category.EMAIL: ("email", "emails"),
-    Category.VOICE: ("call or note", "calls and notes"), Category.CALENDAR: ("calendar update", "calendar updates"),
-}
 
 
 def _zone(name: str | None) -> tuple[ZoneInfo | Any, str]:
@@ -34,7 +31,7 @@ def _zone(name: str | None) -> tuple[ZoneInfo | Any, str]:
 
 
 def _buckets(starts: list[datetime]) -> list[dict[str, Any]]:
-    return [{"start": to_iso(s), "total": 0, "counts": {c.value: 0 for c in Category}} for s in starts]
+    return [{"start": to_iso(s), "total": 0, "counts": dict.fromkeys(CATEGORIES, 0)} for s in starts]
 
 
 def _add(buckets: list[dict[str, Any]], index: int, category: str) -> None:
@@ -77,12 +74,12 @@ def summary_text(by_category: Counter, by_signal: Counter, connected: int, meeti
     if not connected and not total:
         return "No signals are connected yet. Connect the first one to start capturing."
     if total:
-        parts = [f"{n} {_NOUNS[c][0 if n == 1 else 1]}" for c in Category if (n := by_category.get(c.value, 0))]
+        parts = [f"{n} {c.one if n == 1 else c.many}" for c in CATEGORIES.values() if (n := by_category.get(c.id, 0))]
         text = f"{total} item{'' if total == 1 else 's'} so far today: {_join(parts)}."
         if len(by_signal) > 1:
             top, count = by_signal.most_common(1)[0]
             if count > by_signal.most_common(2)[1][1]:
-                text += f" {SIGNALS[top].name} is the busiest."
+                text += f" {signal_name(top)} is the busiest."
     else:
         text = f"Nothing new yet today. {connected} signal{' is' if connected == 1 else 's are'} listening."
     timed = next((m for m in meetings if not m["allDay"]), None)
@@ -126,7 +123,7 @@ async def overview(uid: str, tz: str | None = None) -> dict[str, Any]:
     live = [r["latencyMs"] for r in rows if r.get("latencyMs") is not None]
     connected = [c for c in conns if c.get("status") == ConnectionStatus.CONNECTED.value]
     attention = [
-        {"signal": c["signal"], "name": SIGNALS[c["signal"]].name, "reason": c.get("lastError") or "Needs attention"}
+        {"signal": c["signal"], "name": signal_name(c["signal"]), "reason": c.get("lastError") or "Needs attention"}
         for c in conns
         if c.get("signal") in SIGNALS and c.get("status") != ConnectionStatus.PENDING.value
         and (c.get("status") == ConnectionStatus.ERROR.value or c.get("lastError"))

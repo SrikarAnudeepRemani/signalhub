@@ -7,6 +7,7 @@ import { Platform, View } from 'react-native';
 
 import { Overlays } from '@/components/Overlays';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { refreshCatalog } from '@/lib/catalog';
 import { ThemeProvider, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -24,6 +25,8 @@ function App() {
   const { c, dark } = useTheme();
   const { loading } = useAuth();
 
+  useEffect(() => void refreshCatalog(), []);
+
   // The logo stays up until we know whether to show the sign-in page or the app
   useEffect(() => {
     if (loading) return;
@@ -34,14 +37,8 @@ function App() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
+      <Stack screenOptions={{ headerShown: false, title: 'SignalHub', contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="connect/[signal]" options={{ presentation: 'modal', title: 'Connect a signal' }} />
-        <Stack.Screen name="connected" options={{ title: 'SignalHub' }} />
-        <Stack.Screen name="teams" options={{ title: 'SignalHub' }} />
-        <Stack.Screen name="auth-start" options={{ title: 'SignalHub' }} />
       </Stack>
       <Overlays />
     </View>

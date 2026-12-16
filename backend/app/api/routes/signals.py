@@ -5,11 +5,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.core.auth import Principal, app_user
+from app.core.context import get_ctx
 from app.core.models import ConnectStart, Model
 from app.core.services import connections, items
+from app.core.services.catalog import catalog
 from app.core.services.overview import overview
 
 router = APIRouter(tags=["signals"])
@@ -17,6 +19,13 @@ router = APIRouter(tags=["signals"])
 
 class ConnectBody(Model):
     return_to: str | None = None
+
+
+@router.get("/v1/catalog")
+async def get_catalog(response: Response):
+    """All signals, their groups and connect pages, and the limits of this server. Public: it says nothing about users."""
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return catalog(get_ctx().settings)
 
 
 @router.get("/v1/signals")
@@ -60,7 +69,7 @@ async def list_items(
     before: datetime | None = None,
     p: Principal = Depends(app_user),
 ):
-    sid = connections.parse_signal(signal).value if signal else None
+    sid = connections.parse_signal(signal) if signal else None
     return {"items": await items.recent(p.uid, sid, limit, before)}
 
 
@@ -71,5 +80,5 @@ async def search_items(
     limit: int = Query(default=20, ge=1, le=100),
     p: Principal = Depends(app_user),
 ):
-    sid = connections.parse_signal(signal).value if signal else None
+    sid = connections.parse_signal(signal) if signal else None
     return {"items": await items.search(p.uid, q, sid, limit)}

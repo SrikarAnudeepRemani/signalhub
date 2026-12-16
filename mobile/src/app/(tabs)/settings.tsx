@@ -8,6 +8,7 @@ import { Button, IconButton, Page, Panel, Segmented, Txt } from '@/components/ui
 import { callLogAvailable, isAndroid, syncCalls } from '@/lib/android';
 import { api, errorMessage } from '@/lib/api';
 import { signOutUser, useAuth } from '@/lib/auth';
+import { useCatalog } from '@/lib/catalog';
 import { config } from '@/lib/config';
 import { useLayout } from '@/lib/layout';
 import { useConnections } from '@/lib/live';
@@ -22,6 +23,7 @@ export default function Settings() {
   const { user } = useAuth();
   const { content } = useLayout();
   const { connections } = useConnections(user?.uid);
+  const { retentionDays, webBaseUrl, thisPhone } = useCatalog();
   const columns = content >= 900;
 
   async function deleteAccount() {
@@ -47,11 +49,11 @@ export default function Settings() {
     <Panel title="Privacy">
       <View style={{ gap: 10 }}>
         <Point icon="shield-check">Sign-in keys for your apps are encrypted with Google Cloud KMS.</Point>
-        <Point icon="clock">Captured items are deleted automatically after 30 days.</Point>
+        <Point icon="clock">Captured items are deleted automatically after {retentionDays} days.</Point>
         <Point icon="user">Only you can read your items.</Point>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
-        <Button small variant="secondary" title="Privacy page" icon="arrow-up-right" onPress={() => openUrl('https://signalhub-demo.web.app/privacy.html')} />
+        <Button small variant="secondary" title="Privacy page" icon="arrow-up-right" onPress={() => openUrl(`${webBaseUrl}/privacy.html`)} />
         <Button small variant="danger" title="Delete my account" icon="trash-2" onPress={deleteAccount} />
       </View>
     </Panel>
@@ -68,7 +70,7 @@ export default function Settings() {
     <>
       <AiAccess />
       <TeamsPanel />
-      <Phones androidConnected={connections.android?.status === 'connected'} />
+      <Phones capturing={!!thisPhone && connections[thisPhone.id]?.status === 'connected'} />
     </>
   );
 
@@ -187,7 +189,8 @@ function AiAccess() {
 
 function TeamsPanel() {
   const { c } = useTheme();
-  const commands = [['status', 'which signals are connected'], ['recent', 'the newest items'], ['today', 'a short summary of the day'], ['search budget', 'find anything captured'], ['connect slack', 'connect a signal from the chat']];
+  const { signals } = useCatalog();
+  const commands = [['status', 'which signals are connected'], ['recent', 'the newest items'], ['today', 'a short summary of the day'], ['search budget', 'find anything captured'], [`connect ${signals[0].name.toLowerCase()}`, 'connect a signal from the chat']];
   return (
     <Panel title="Microsoft Teams">
       <Txt v="small" tone="muted">
@@ -207,7 +210,8 @@ function TeamsPanel() {
   );
 }
 
-function Phones({ androidConnected }: { androidConnected: boolean }) {
+function Phones({ capturing }: { capturing: boolean }) {
+  const { webBaseUrl } = useCatalog();
   const [busy, setBusy] = useState(false);
 
   async function sync() {
@@ -223,7 +227,7 @@ function Phones({ androidConnected }: { androidConnected: boolean }) {
   }
 
   if (isAndroid) {
-    if (!callLogAvailable || !androidConnected) return null;
+    if (!callLogAvailable || !capturing) return null;
     return (
       <Panel title="This phone">
         <Txt v="small" tone="muted">Calls are captured by themselves while SignalHub is running.</Txt>
@@ -242,7 +246,7 @@ function Phones({ androidConnected }: { androidConnected: boolean }) {
         <View>
           <Txt v="strong">Android</Txt>
           <Txt v="small" tone="muted" style={{ marginTop: 2 }}>The Android app also captures phone calls and voice notes.</Txt>
-          <Button small variant="secondary" icon="download" title="Get the Android app" onPress={() => openUrl(`${window.location.origin}/download/signalhub.apk`)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
+          <Button small variant="secondary" icon="download" title="Get the Android app" onPress={() => openUrl(`${webBaseUrl}/download/signalhub.apk`)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
         </View>
       </View>
     </Panel>

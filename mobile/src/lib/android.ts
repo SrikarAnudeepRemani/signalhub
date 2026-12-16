@@ -1,4 +1,5 @@
-// "Google Android" signal: call log (native module) + voice notes, posted to /v1/ingest/device.
+// What the app itself captures on an Android phone: the call log (native module) and voice notes. They are sent to
+// /v1/ingest/device with a key that already belongs to one signal, so no signal is named here.
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 
 import type { CallEntry } from '../../modules/call-log/src/CallLog.types';
@@ -24,7 +25,7 @@ async function ingest(token: string, payload: Record<string, unknown>) {
   const res = await fetch(`${config.apiBaseUrl}/v1/ingest/device`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ signal: 'android', ...payload }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`Ingest failed (${res.status})`);
 }
@@ -90,7 +91,7 @@ export function startCallCapture(): () => void {
 
 export async function sendVoiceNote(text: string) {
   const token = await getAndroidToken();
-  if (!token) throw new Error('Connect Google Android first');
+  if (!token) throw new Error('Connect this phone on the Signals page first');
   await ingest(token, {
     kind: 'voice_note',
     text,

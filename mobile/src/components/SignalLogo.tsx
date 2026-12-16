@@ -1,23 +1,21 @@
 import { Image, View, type ImageSourcePropType } from 'react-native';
 
-import { SIGNAL_BY_ID } from '@/lib/signals';
+import { useCatalog } from '@/lib/catalog';
 import type { SignalId } from '@/lib/types';
 import { useTheme } from '@/theme';
 
-const LOGOS: Record<SignalId, ImageSourcePropType> = {
-  slack: require('../../assets/logos/slack.png'),
-  teams: require('../../assets/logos/teams.png'),
-  outlook_mail: require('../../assets/logos/outlook_mail.png'),
-  apple_mail: require('../../assets/logos/apple_mail.png'),
-  siri: require('../../assets/logos/siri.png'),
-  android: require('../../assets/logos/android.png'),
-  google_calendar: require('../../assets/logos/google_calendar.png'),
-  outlook_calendar: require('../../assets/logos/outlook_calendar.png'),
-};
+import { Icon } from './Icon';
 
-/** The product's logo on a white tile, so it looks right on light and dark pages. */
+/** Every picture in assets/logos, named after its signal: "./slack.png" is the logo of slack. */
+const files = require.context('../../assets/logos', false, /\.png$/);
+const LOGOS: Record<SignalId, ImageSourcePropType | undefined> = Object.fromEntries(files.keys().map((file) => [file.slice(2, -4), files(file)]));
+
+/** The product's logo on a white tile, so it looks right on light and dark pages. Without a logo: its group's icon. */
 export function SignalLogo({ signal, size = 40, faded }: { signal: SignalId; size?: number; faded?: boolean }) {
   const { dark } = useTheme();
+  const { byId, categories } = useCatalog();
+  const meta = byId[signal];
+  const logo = LOGOS[signal];
   const inner = Math.round(size * 0.6);
   return (
     <View
@@ -26,7 +24,11 @@ export function SignalLogo({ signal, size = 40, faded }: { signal: SignalId; siz
         backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: dark ? '#FFFFFF' : '#E2E7EF', opacity: faded ? 0.55 : 1,
       }}
     >
-      <Image source={LOGOS[signal]} style={{ width: inner, height: inner }} resizeMode="contain" accessibilityLabel={SIGNAL_BY_ID[signal]?.name} />
+      {logo ? (
+        <Image source={logo} style={{ width: inner, height: inner }} resizeMode="contain" accessibilityLabel={meta?.name} />
+      ) : (
+        <Icon name={categories.find((k) => k.id === meta?.category)?.icon ?? 'radio'} size={inner} color="#12284C" />
+      )}
     </View>
   );
 }

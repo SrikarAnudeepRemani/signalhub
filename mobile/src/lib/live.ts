@@ -2,11 +2,11 @@ import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/f
 import { useEffect, useState } from 'react';
 
 import { db } from './firebase';
-import type { Category, Connection, Item, SignalId } from './types';
+import type { Category, Connection, Connections, Item } from './types';
 
-/** Live status board: users/{uid}/connections (updates the instant the backend writes). */
+/** Live status board: users/{uid}/connections (updates the instant the server writes). */
 export function useConnections(uid?: string | null) {
-  const [connections, setConnections] = useState<Partial<Record<SignalId, Connection>>>({});
+  const [connections, setConnections] = useState<Connections>({});
   const [ready, setReady] = useState(false);
   const [live, setLive] = useState(true);
   useEffect(() => {
@@ -16,9 +16,9 @@ export function useConnections(uid?: string | null) {
       { includeMetadataChanges: true }, // also tells us when the live connection drops or comes back
       (snap) => {
         setLive(!snap.metadata.fromCache);
-        const next: Partial<Record<SignalId, Connection>> = {};
+        const next: Connections = {};
         snap.forEach((d) => {
-          next[d.id as SignalId] = d.data() as Connection;
+          next[d.id] = d.data() as Connection;
         });
         setConnections(next);
         setReady(true);

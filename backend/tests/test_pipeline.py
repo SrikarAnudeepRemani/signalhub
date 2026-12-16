@@ -7,25 +7,25 @@ import httpx
 import pytest
 
 from app.connectors.apple_mail import new_uids
-from app.connectors.oauth import MICROSOFT, consume_state, start_oauth
+from app.connectors.msgraph import MICROSOFT
+from app.connectors.oauth import consume_state, start_oauth
+from app.connectors.registry import get_connector
 from app.core.errors import AppError
-from app.core.models import Kind, make_item
+from app.core.models import Kind
 from app.core.services import pipeline
-from app.core.signals import SignalId
 from app.core.util import parse_iso, strip_html, utcnow
 from tests.helpers import items_for, seed_connection
 
 
 async def test_save_items_is_idempotent(ctx):
-    item = make_item(user_id="u1", signal=SignalId.SLACK, kind=Kind.MESSAGE, external_id="T:C:1",
-                     title="hi", occurred_at=utcnow())
+    item = get_connector("slack").item("u1", kind=Kind.MESSAGE, external_id="T:C:1", title="hi", occurred_at=utcnow())
     assert len(await pipeline.save_items(ctx, "u1", [item, item])) == 1
     assert await pipeline.save_items(ctx, "u1", [item]) == []
 
 
 async def test_old_items_are_marked_backfill(ctx):
-    old = make_item(user_id="u1", signal=SignalId.OUTLOOK_MAIL, kind=Kind.EMAIL, external_id="x",
-                    title="old", occurred_at=utcnow() - timedelta(days=2))
+    old = get_connector("outlook_mail").item("u1", kind=Kind.EMAIL, external_id="x", title="old",
+                                              occurred_at=utcnow() - timedelta(days=2))
     assert old.backfill is True and old.latency_ms is None
 
 
@@ -45,7 +45,7 @@ async def test_oauth_state_is_signed_and_single_use(ctx):
 async def test_poll_job_runs_teams_sync(ctx, mock_http):
     """Teams normally uses push; this is the fallback when Microsoft refuses the subscription."""
     since = utcnow() - timedelta(minutes=1)
-    await seed_connection("u1", SignalId.TEAMS, cursor={"since": since.isoformat()}, mode="poll")
+    await seed_connection("u1", "teams", cursor={"since": since.isoformat()}, mode="poll")
     await ctx.store.put_connection("u1", "teams", {"nextPollAt": utcnow() - timedelta(seconds=1)})
     now = utcnow().isoformat().replace("+00:00", "Z")
     mock_http.get("https://graph.microsoft.com/v1.0/me/chats").mock(return_value=httpx.Response(200, json={"value": [
@@ -68,7 +68,7 @@ async def test_poll_job_runs_teams_sync(ctx, mock_http):
 
 
 async def test_revoked_token_marks_connection_error(ctx, mock_http):
-    await seed_connection("u1", SignalId.TEAMS, cursor={"since": utcnow().isoformat()})
+    await seed_connection("u1", "teams", cursor={"since": utcnow().isoformat()})
     mock_http.get("https://graph.microsoft.com/v1.0/me/chats").mock(return_value=httpx.Response(401))
     await pipeline.process_event({"type": "poll", "uid": "u1", "signal": "teams"})
     conn = await ctx.store.get_connection("u1", "teams")

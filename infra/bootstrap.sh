@@ -2,8 +2,7 @@
 # One-time, idempotent GCP setup for SignalHub (safe to re-run).
 # Usage:  PROJECT_ID=my-project ./infra/bootstrap.sh        (REGION defaults to us-central1)
 set -euo pipefail
-: "${PROJECT_ID:?Set PROJECT_ID}"
-REGION="${REGION:-us-central1}"
+source "$(dirname "$0")/settings.sh"
 gcloud config set project "$PROJECT_ID" >/dev/null
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
 API_SA="signalhub-api@$PROJECT_ID.iam.gserviceaccount.com"
@@ -69,7 +68,7 @@ retry q gcloud iam service-accounts add-iam-policy-binding "$INVOKER_SA" --membe
 proj_role "$PROJECT_NUMBER-compute@developer.gserviceaccount.com" roles/cloudbuild.builds.builder || true
 
 echo "==> Secret Manager placeholders (values are added by infra/push-secrets.sh)"
-for s in STATE_SIGNING_KEY SLACK_CLIENT_SECRET SLACK_SIGNING_SECRET MS_CLIENT_SECRET GOOGLE_OAUTH_CLIENT_SECRET TEAMS_BOT_CLIENT_SECRET; do
+for s in $(secret_settings); do
   gcloud secrets describe "$s" >/dev/null 2>&1 || q gcloud secrets create "$s" --replication-policy=automatic
 done
 

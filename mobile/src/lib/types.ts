@@ -1,20 +1,13 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type SignalId =
-  | 'slack'
-  | 'teams'
-  | 'outlook_mail'
-  | 'apple_mail'
-  | 'siri'
-  | 'android'
-  | 'google_calendar'
-  | 'outlook_calendar';
-
-export type Category = 'messaging' | 'email' | 'voice' | 'calendar';
-export type ConnectKind = 'oauth' | 'form' | 'device';
+/** Both lists live on the server; see catalog.ts. */
+export type SignalId = string;
+export type Category = string;
 export type ConnectionStatus = 'pending' | 'connected' | 'error' | 'disconnected';
 
-/** users/{uid}/connections/{signal} (written by the backend, read live by the app) */
+/** users/{uid}/connections/{signal} (written by the server, read live by the app) */
+export type Connections = Record<SignalId, Connection | undefined>;
+
 export type Connection = {
   signal: SignalId;
   status: ConnectionStatus;
@@ -27,7 +20,7 @@ export type Connection = {
   avgLatencyMs?: number | null;
   lastError?: string | null;
   notice?: string | null;
-  /** Calendars only: the next meetings, refreshed by the backend. */
+  /** Calendars only: the next meetings, refreshed by the server. */
   upcoming?: Meeting[] | null;
 };
 
@@ -49,12 +42,15 @@ export type Bucket = { start: string; total: number; counts: Record<Category, nu
 /** GET /v1/overview */
 export type Overview = {
   generatedAt: string;
-  today: { total: number; categories: Partial<Record<Category, number>>; signals: Partial<Record<SignalId, number>> };
+  today: { total: number; categories: Record<Category, number>; signals: Record<SignalId, number> };
   capture: { typicalMs: number | null; samples: number };
   hours: Bucket[];
   days: Bucket[];
   capped: boolean;
 };
+
+/** Where a message was written. `name` is the channel, or the title of the chat. */
+export type Conversation = { type?: 'direct' | 'group' | 'channel' | 'meeting'; name?: string | null };
 
 /** users/{uid}/items/{itemId} */
 export type Item = {
@@ -70,31 +66,21 @@ export type Item = {
   latencyMs?: number | null;
   backfill?: boolean;
   sourceUrl?: string | null;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown> & { conversation?: Conversation };
 };
 
 export type FormField = {
   name: string;
   label: string;
   type: 'text' | 'email' | 'password' | 'number';
-  placeholder?: string;
-  help?: string;
+  placeholder?: string | null;
+  help?: string | null;
   required: boolean;
-  default?: string;
 };
 
 export type ConnectStart = {
   signal: SignalId;
   kind: 'oauth' | 'form' | 'device' | 'done';
   authUrl?: string;
-  fields?: FormField[];
-  device?: {
-    token: string;
-    ingestUrl: string;
-    shortcutUrl?: string | null;
-    phrase?: string;
-    steps: string[];
-    request?: unknown;
-  };
-  message?: string;
+  device?: { token: string; ingestUrl: string };
 };

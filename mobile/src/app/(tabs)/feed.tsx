@@ -9,9 +9,9 @@ import { Button, Empty, IconButton, LivePill, Page, Press, Skeleton, Txt, inputS
 import { VoiceNoteButton } from '@/components/VoiceNoteButton';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useCatalog } from '@/lib/catalog';
 import { useLayout } from '@/lib/layout';
 import { useConnections, useItems } from '@/lib/live';
-import { CATEGORIES } from '@/lib/signals';
 import { dayName, toDate, useNow } from '@/lib/time';
 import type { Category, Item } from '@/lib/types';
 import { radius, useTheme } from '@/theme';
@@ -52,6 +52,7 @@ export default function Feed() {
   const [selected, setSelected] = useState<string | null>(null);
   const { items: liveItems, ready } = useItems(user?.uid, category, max);
   const { connections, live } = useConnections(user?.uid);
+  const { categories, thisPhone } = useCatalog();
   const fresh = useFresh(liveItems, ready);
   useNow();
 
@@ -74,7 +75,7 @@ export default function Feed() {
   const split = content >= 860;
   const chosen = items.find((i) => i.id === selected) ?? null;
   const shown = chosen ?? (split ? items[0] ?? null : null); // beside the list, the newest item is open by default
-  const chips: { id: Category | null; label: string; icon: IconName }[] = [{ id: null, label: 'All', icon: 'inbox' }, ...CATEGORIES];
+  const chips: { id: Category | null; label: string; icon: IconName }[] = [{ id: null, label: 'All', icon: 'inbox' }, ...categories];
   const loading = query ? search.searching && !items.length : !ready;
 
   const list = (
@@ -99,7 +100,7 @@ export default function Feed() {
         ) : search.error ? (
           <Empty icon="circle-alert" title="Search did not work" text={search.error} />
         ) : query ? (
-          <Empty icon="search" title={`Nothing found for “${query}”`} text="Search looks at titles, text and senders in your latest 400 items." />
+          <Empty icon="search" title={`Nothing found for “${query}”`} text="Search looks at the titles, text and senders of your latest items." />
         ) : (
           <Empty icon="inbox" title="Nothing captured yet" text={category ? 'Items of this kind appear here as soon as they arrive.' : 'Connect a signal, then send yourself a message to see it arrive.'} />
         )
@@ -162,7 +163,7 @@ export default function Feed() {
           }}
         >
           {list}
-          <VoiceNoteButton enabled={connections.android?.status === 'connected'} />
+          <VoiceNoteButton enabled={!!thisPhone && connections[thisPhone.id]?.status === 'connected'} />
         </View>
         {split ? (
           <View style={{ flex: 1, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, overflow: 'hidden' }}>

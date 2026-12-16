@@ -7,7 +7,6 @@ import httpx
 import pytest
 
 from app.core.services import pipeline
-from app.core.signals import SignalId
 from app.core.util import to_iso, utcnow
 from tests.helpers import items_for, seed_connection
 
@@ -31,13 +30,13 @@ def _notification(*message_ids: str, chat: str = CHAT):
 
 @pytest.fixture
 async def teams(ctx):
-    await seed_connection("u1", SignalId.TEAMS, credentials=_credentials(), cursor={"since": to_iso(utcnow())},
+    await seed_connection("u1", "teams", credentials=_credentials(), cursor={"since": to_iso(utcnow())},
                           subscription={"id": "sub-t", "clientState": "cs"})
     await ctx.store.put_route("graph:sub-t", {"type": "graph", "uid": "u1", "signal": "teams", "clientState": "cs"})
 
 
 async def test_connect_subscribes_to_every_chat_of_the_user(ctx, mock_http):
-    await seed_connection("u1", SignalId.TEAMS, credentials=_credentials())
+    await seed_connection("u1", "teams", credentials=_credentials())
     mock_http.get(f"{GRAPH}/me/chats").mock(return_value=httpx.Response(200, json={"value": []}))
     sub = mock_http.post(f"{GRAPH}/subscriptions").mock(return_value=httpx.Response(
         201, json={"id": "sub-1", "expirationDateTime": to_iso(utcnow() + timedelta(days=2))}))
@@ -51,7 +50,7 @@ async def test_connect_subscribes_to_every_chat_of_the_user(ctx, mock_http):
 
 
 async def test_refused_subscription_falls_back_to_polling(ctx, mock_http):
-    await seed_connection("u1", SignalId.TEAMS, credentials=_credentials())
+    await seed_connection("u1", "teams", credentials=_credentials())
     mock_http.get(f"{GRAPH}/me/chats").mock(return_value=httpx.Response(200, json={"value": []}))
     mock_http.post(f"{GRAPH}/subscriptions").mock(return_value=httpx.Response(403, json={"error": {"message": "Not allowed"}}))
     await pipeline.process_event({"type": "connected", "uid": "u1", "signal": "teams"})

@@ -14,8 +14,6 @@ Follow the steps in order; later steps depend on values from earlier ones.
 | Cloud SDK | `gcloud auth login && gcloud auth application-default login` |
 | Node 22 + uv | Already installed |
 | Firebase CLI | `npx firebase-tools login` (no global install needed) |
-| EAS CLI | `npx eas-cli@latest login` (needs an expo.dev account) |
-| On the iPhone | Install **Expo Go** from the App Store |
 
 ## 1. Work out your API URL first
 Cloud Run URLs are predictable, so you can register them with Slack, Microsoft and Google **before** the first deploy:
@@ -105,7 +103,8 @@ Then finish Slack **Event Subscriptions** (step 4.5).
 ```bash
 cp mobile/.env.example mobile/.env            # Firebase web config + EXPO_PUBLIC_API_BASE_URL=$API
 cd mobile && npx expo export -p web && cd ..
-npx firebase-tools deploy --only firestore,hosting --project $PROJECT_ID
+npx firebase-tools deploy --only firestore --project $PROJECT_ID        # rules and indexes
+uv run --project backend python infra/deploy_web.py                     # the website
 ```
 
 ## 9. Teams app package
@@ -114,15 +113,19 @@ npx firebase-tools deploy --only firestore,hosting --project $PROJECT_ID
 ```
 In Teams → **Apps** → *Manage your apps* → **Upload an app** → *Upload a custom app*, then select the zip. Open the **SignalHub** tab, or chat with the bot and send `status`.
 
-## 10. Mobile app
-- **iPhone (Expo Go):** run `cd mobile && npx expo start --go` and scan the QR code with the Camera app. The Mac and iPhone must be on the same Wi-Fi; otherwise add `--tunnel`.
-- **Android (APK with the call-log module):**
-  1. Run `cd mobile && npx eas-cli@latest build -p android --profile preview`.
-  2. Open the link on the phone and install the APK. Allow *Install unknown apps* if asked.
-  3. In the app: Signals → Google Android → **Allow & connect**.
+## 10. Phones
+- **iPhone:** open the website in Safari, tap Share, then **Add to Home Screen**. It opens full screen with its own icon.
+- **Android** (also captures calls and voice notes). Google Cloud builds the app, no Android tools are needed:
+  ```bash
+  gcloud builds submit mobile --config infra/android-build.yaml --project $PROJECT_ID
+  mkdir -p mobile/release && gcloud storage cp gs://${PROJECT_ID}_cloudbuild/apk/signalhub.apk mobile/release/
+  uv run --project backend python infra/deploy_web.py      # publishes it as /download/signalhub.apk
+  ```
+  On the phone: Settings on the website → **Get the Android app**, allow the installation, then
+  Signals → Google Android → **Allow and connect**.
 
 ## 11. Glean / MCP
-In the app, go to Settings → **Create MCP token**. Then follow [../glean/README.md](../glean/README.md).
+In the app, go to Settings → **Create a key**. Then follow [../glean/README.md](../glean/README.md).
 
 ## Pre-demo checklist
 See [demo-script.md](demo-script.md). Run `MIN_INSTANCES=1 PROJECT_ID=$PROJECT_ID ./infra/deploy.sh` on demo day.
