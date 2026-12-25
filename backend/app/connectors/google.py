@@ -1,3 +1,6 @@
+# In simple words: The Google code that Gmail and Google Calendar share: the sign-in, finding out who signed in,
+# and giving the access back when the user disconnects.
+
 """What every Google signal shares: the sign-in, who signed in, and giving the access back."""
 
 from __future__ import annotations

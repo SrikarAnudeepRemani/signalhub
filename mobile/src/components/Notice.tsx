@@ -1,3 +1,5 @@
+// In simple words: A simple full page with a short message, for example while something loads.
+
 import type { ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 

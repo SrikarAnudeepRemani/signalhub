@@ -1,3 +1,5 @@
+// In simple words: The first page. It sends the user to the login page or into the app.
+
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 

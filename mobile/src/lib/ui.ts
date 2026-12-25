@@ -1,3 +1,5 @@
+// In simple words: Opens our questions and short messages from anywhere in the app, and opens links.
+
 // Questions and short messages shown by the app itself (components/Overlays.tsx). The browser's own
 // pop-ups are not used because Microsoft Teams can block them inside a tab.
 import { Linking, Platform } from 'react-native';

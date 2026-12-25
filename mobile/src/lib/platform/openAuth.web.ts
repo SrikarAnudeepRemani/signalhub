@@ -1,3 +1,5 @@
+// In simple words: Opens the provider's sign-in window on the website and in Teams.
+
 // Web + Teams tab: popup window (Teams authenticate() inside Teams).
 import { authenticateInTeams, isInTeams } from './teams';
 

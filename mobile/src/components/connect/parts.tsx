@@ -1,3 +1,5 @@
+// In simple words: The parts that all connect pages share, such as the frame and the numbered steps.
+
 // What every connect page is made of.
 import { useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';

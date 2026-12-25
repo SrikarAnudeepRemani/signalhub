@@ -1,3 +1,5 @@
+// In simple words: The frame of the login and register pages.
+
 import { Redirect, Stack } from 'expo-router';
 
 import { useAuth } from '@/lib/auth';

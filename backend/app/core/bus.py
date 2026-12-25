@@ -1,3 +1,6 @@
+# In simple words: Puts events in the queue. In the cloud the queue is Pub/Sub, so the API answers fast and the
+# worker does the slow part later. For local work the event runs in the same program.
+
 """Event bus port: Pub/Sub in production, in-process in local mode.
 
 Event shape: {"type": "webhook"|"poll"|"device"|"connected"|"renew", "uid", "signal", "payload"?}

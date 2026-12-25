@@ -1,3 +1,5 @@
+// In simple words: The connect page with a form, for example for Apple Mail with its app password.
+
 import { useState } from 'react';
 
 import { completeConnect } from '@/lib/connect';

@@ -1,3 +1,5 @@
+# In simple words: The format of our logs. In the cloud we write JSON, so Google Cloud can filter and search it.
+
 """JSON logs that Cloud Logging understands (severity + message), plain logs locally."""
 
 import json

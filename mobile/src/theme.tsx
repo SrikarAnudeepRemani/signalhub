@@ -1,3 +1,5 @@
+// In simple words: The colours, fonts and light or dark theme of the app.
+
 // Design tokens and the light / dark theme. Screens read colours through useTheme(), never as constants.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SystemUI from 'expo-system-ui';

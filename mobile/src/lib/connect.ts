@@ -1,3 +1,5 @@
+// In simple words: The app's calls to connect and disconnect a signal, sync it, or create an event.
+
 import { api } from './api';
 import { authReturnUrl, openAuth } from './platform/openAuth';
 import type { ConnectStart, EventDraft, SignalId } from './types';

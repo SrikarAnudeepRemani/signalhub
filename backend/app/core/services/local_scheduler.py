@@ -1,3 +1,5 @@
+# In simple words: The timer for my own computer. In the cloud, Cloud Scheduler does this job.
+
 """In-process stand-in for Cloud Scheduler, used only for local testing (LOCAL_SCHEDULER=1).
 
 In the cloud, Cloud Scheduler calls the private worker's /jobs/poll (every minute) and /jobs/renew

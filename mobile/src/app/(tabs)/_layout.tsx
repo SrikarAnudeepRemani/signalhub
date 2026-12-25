@@ -1,3 +1,5 @@
+// In simple words: The frame of the four main pages, with the menu. Only signed-in users can see them.
+
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';

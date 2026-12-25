@@ -1,3 +1,6 @@
+// In simple words: Shows one captured item in full: who it is from, when it came, how fast we captured it, and
+// the text.
+
 import { Platform, ScrollView, View } from 'react-native';
 
 import { useCatalog } from '@/lib/catalog';

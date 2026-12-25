@@ -1,3 +1,5 @@
+// In simple words: The shared look of the login and register pages.
+
 import type { ReactNode } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,3 +1,5 @@
+// In simple words: The login page, with a link to reset the password.
+
 import { Stack, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';

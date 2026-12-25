@@ -1,3 +1,6 @@
+// In simple words: Connects our website to Microsoft Teams: it checks if we are inside Teams, follows its theme
+// and opens sign-in windows.
+
 // Microsoft Teams personal-tab integration (web build only).
 import { app, authentication } from '@microsoft/teams-js';
 

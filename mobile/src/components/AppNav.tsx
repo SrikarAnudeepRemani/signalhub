@@ -1,3 +1,5 @@
+// In simple words: The menu. It is at the side on a computer and at the bottom on a phone.
+
 // The app's menu: names at the side on a computer, icons on a tablet or in Teams, a bottom bar on a phone.
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { View } from 'react-native';

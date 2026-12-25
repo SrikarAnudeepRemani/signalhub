@@ -1,3 +1,7 @@
+# In simple words: The heart of SignalHub. It takes one event from the queue, asks the connector for the new
+# items, saves the items, and only then saves the position. So if something fails, we read the same items again
+# and lose nothing.
+
 """Ingestion pipeline (runs in the worker): event -> connector -> normalize -> idempotent save -> stats.
 
 Retries: raising lets Pub/Sub redeliver (exponential backoff, dead-letter after 5 attempts).

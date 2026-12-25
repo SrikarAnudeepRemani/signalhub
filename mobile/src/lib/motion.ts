@@ -1,3 +1,5 @@
+// In simple words: Checks if the user asked their device for less movement. If so, we turn animations off.
+
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 

@@ -1,3 +1,6 @@
+// In simple words: The numbers on the Overview page. The server counts once, and then the app adds each new live
+// item itself.
+
 // Overview numbers. The server counts the week once (GET /v1/overview); after that, new items from the live
 // feed are added here. That is instant, and much cheaper than re-reading a week of items for every new one.
 import { useFocusEffect } from 'expo-router';

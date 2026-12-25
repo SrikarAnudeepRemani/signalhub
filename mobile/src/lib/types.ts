@@ -1,3 +1,5 @@
+// In simple words: The shape of the data that the app gets from the server.
+
 import type { Timestamp } from 'firebase/firestore';
 
 /** Both lists live on the server; see catalog.ts. */

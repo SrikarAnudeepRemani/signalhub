@@ -1,3 +1,6 @@
+# In simple words: The shape of our data. A message, an email, a call and an event all become the same kind of
+# item. The item ID is made from the signal and the provider's own ID, so the same item is never saved twice.
+
 """Canonical data model. Stored in Firestore and returned by the API in camelCase."""
 
 from datetime import datetime

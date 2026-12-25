@@ -1,3 +1,6 @@
+// In simple words: Gets the list of signals from the server. A copy is inside the app, so the first page opens
+// without waiting.
+
 // The signals, their groups and the limits all come from the server (GET /v1/catalog), so a new signal shows up
 // without a new version of the app. catalog.json is a copy made by the same server code: the first page does not
 // have to wait for the network.

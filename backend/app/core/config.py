@@ -1,3 +1,6 @@
+# In simple words: All settings in one place. They come from environment variables and Secret Manager, so no
+# password is written in the code.
+
 """Runtime configuration (12-factor: everything comes from env vars / Secret Manager)."""
 
 import os

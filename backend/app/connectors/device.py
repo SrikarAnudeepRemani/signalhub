@@ -1,3 +1,6 @@
+# In simple words: The two signals that come from a phone: Apple Siri (voice notes from a Shortcut) and Google
+# Android (calls and voice notes from our app). The phone sends the data to us with its own key.
+
 """Device signals: Apple Siri (Shortcut) and Google Android (companion app).
 
 Neither iOS nor Android exposes Siri history / call logs to the cloud, so capture happens on the

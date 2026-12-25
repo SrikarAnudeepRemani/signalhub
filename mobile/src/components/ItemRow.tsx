@@ -1,3 +1,5 @@
+// In simple words: One captured item as a row in a list. A new item lights up for a moment.
+
 // One captured item in a list. New arrivals slide in and stay lit for a moment, so a capture is easy to see.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';

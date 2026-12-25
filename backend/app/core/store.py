@@ -1,3 +1,6 @@
+# In simple words: The only file that reads and writes the database. It uses Firestore in the cloud, and memory
+# for tests and local work. The rest of the code does not need to know which one it is.
+
 """Persistence port + adapters: Firestore (production) and in-memory (tests / offline dev).
 
 Firestore layout (see docs/database.md):

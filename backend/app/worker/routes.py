@@ -1,7 +1,8 @@
-"""Worker endpoints (private Cloud Run service; only Pub/Sub + Cloud Scheduler can invoke via OIDC)."""
+# In simple words: The addresses of the private worker. It receives queued events from Pub/Sub and runs the
+# pipeline. A timer also calls it: every minute to check signals without push, and every 15 minutes to renew
+# subscriptions.
 
-# Receives queued events from Pub/Sub and runs the pipeline,
-# and runs scheduled jobs for polling and renewing subscriptions.
+"""Worker endpoints (private Cloud Run service; only Pub/Sub + Cloud Scheduler can invoke via OIDC)."""
 
 from __future__ import annotations
 

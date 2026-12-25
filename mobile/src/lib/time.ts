@@ -1,3 +1,5 @@
+// In simple words: Shows times in a friendly way, such as '5m ago' or 'Today'.
+
 import type { Timestamp } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 

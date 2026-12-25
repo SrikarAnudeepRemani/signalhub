@@ -1,3 +1,6 @@
+// In simple words: The Overview page: today's numbers, the activity chart, the next meetings and the newest
+// items.
+
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';

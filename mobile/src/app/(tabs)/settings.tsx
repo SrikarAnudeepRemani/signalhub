@@ -1,3 +1,5 @@
+// In simple words: The Settings page: the account, light or dark theme, and personal keys for AI assistants.
+
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 

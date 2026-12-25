@@ -1,3 +1,6 @@
+# In simple words: The main addresses that the app calls: connect, disconnect, status, overview, recent items,
+# search and create event.
+
 """Signal status board + connect / complete / sync / disconnect, and the captured-items feed."""
 
 from __future__ import annotations

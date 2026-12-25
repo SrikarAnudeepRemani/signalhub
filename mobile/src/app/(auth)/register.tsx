@@ -1,3 +1,5 @@
+// In simple words: The page where a new user creates an account.
+
 import { Stack, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 

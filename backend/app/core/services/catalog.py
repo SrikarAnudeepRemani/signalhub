@@ -1,3 +1,6 @@
+# In simple words: Tells the app which signals exist, with their names, groups and connect steps. So a new
+# signal shows up without changing the app's screens.
+
 """What the apps need to know about the signals: names, groups, connect pages and limits. Nothing about a user.
 
 The app starts with a copy of this, so that its first page does not wait for the server. To refresh the copy:

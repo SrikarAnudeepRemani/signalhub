@@ -1,3 +1,5 @@
+// In simple words: The connect page for signals that need more than a sign-in window, such as a form or a key.
+
 // Signals that need more than a sign-in window. Their steps and texts come from the signal's own connector.
 import { useLocalSearchParams } from 'expo-router';
 

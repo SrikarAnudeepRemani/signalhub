@@ -1,3 +1,5 @@
+// In simple words: The Signals page: one card for each signal, to connect or disconnect it and see its status.
+
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';

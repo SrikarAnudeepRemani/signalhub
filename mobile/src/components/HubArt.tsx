@@ -1,3 +1,5 @@
+// In simple words: The moving picture on the login page: all signals around the hub.
+
 // Sign-in picture: every signal around the hub, with small dots travelling into the centre.
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';

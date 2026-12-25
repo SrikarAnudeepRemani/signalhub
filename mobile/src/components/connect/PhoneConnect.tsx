@@ -1,3 +1,6 @@
+// In simple words: The connect page for an Android phone. It asks for the phone's permissions and saves the key
+// on the phone.
+
 import { useState } from 'react';
 import { View } from 'react-native';
 

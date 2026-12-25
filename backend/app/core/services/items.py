@@ -1,3 +1,6 @@
+# In simple words: Gives the recent items and does the search. The search looks for the words in the latest 400
+# items.
+
 """Read side of captured items: recent feed + simple keyword search (shared by REST, Teams bot, MCP)."""
 
 from __future__ import annotations

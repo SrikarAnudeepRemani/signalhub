@@ -1,3 +1,5 @@
+// In simple words: Starts Firebase, which we use for the login and for live data from Firestore.
+
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
 

@@ -1,3 +1,6 @@
+// In simple words: The start page when SignalHub is opened as a tab in Microsoft Teams. After that it shows the
+// same pages as the app.
+
 // Microsoft Teams personal-tab entry point (contentUrl = https://<hosting>/teams).
 // Same Expo screens as the mobile app; only the platform adapters differ (popup auth via Teams).
 import { useRouter } from 'expo-router';

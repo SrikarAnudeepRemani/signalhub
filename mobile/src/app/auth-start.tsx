@@ -1,3 +1,6 @@
+// In simple words: The first page of the sign-in window in Teams. It sends the user on to the provider's sign-in
+// page.
+
 // Teams auth popups must start on our own domain; this page forwards to the provider's sign-in page.
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';

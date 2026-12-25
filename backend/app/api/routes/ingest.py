@@ -1,3 +1,6 @@
+# In simple words: Receives voice notes and calls from Siri and Android. It checks the key and the connection,
+# then puts the item in the queue. The worker saves it.
+
 """Device ingest: shortcuts and the phone app POST what they captured (voice notes, calls) here."""
 
 from __future__ import annotations

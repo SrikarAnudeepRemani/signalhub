@@ -1,3 +1,6 @@
+# In simple words: Creates the shared objects once, such as the database, the queue and the web client. Every
+# other file takes them from here.
+
 """Process-wide application context (dependency container)."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+// In simple words: Shows the logo of a signal, and our own SignalHub logo.
+
 import { Image, View, type ImageSourcePropType } from 'react-native';
 
 import { useCatalog } from '@/lib/catalog';

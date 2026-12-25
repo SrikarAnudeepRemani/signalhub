@@ -1,3 +1,6 @@
+# In simple words: The code that Google Calendar and Outlook Calendar share: it turns an event into a captured
+# item and keeps the list of next meetings.
+
 """What every calendar signal shares: how an event becomes an item, and the list of next meetings.
 
 The next meetings are kept on the connection document, not as captured items: the app already listens to that

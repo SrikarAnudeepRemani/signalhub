@@ -1,3 +1,6 @@
+# In simple words: Builds the private server. It does the background work, and people cannot reach it from the
+# internet.
+
 """Private worker service: Pub/Sub push consumer + Cloud Scheduler jobs."""
 
 from __future__ import annotations

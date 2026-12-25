@@ -1,3 +1,7 @@
+# In simple words: Captures Slack messages. Slack sends us each new message, we check Slack's signature, put it
+# in the queue and answer within 3 seconds. The message is already inside the event, so we do not have to fetch
+# it.
+
 """Slack: Events API with user-scoped event subscriptions. The event itself carries the message,
 so there is no cursor; idempotency comes from the deterministic id (team:channel:ts).
 

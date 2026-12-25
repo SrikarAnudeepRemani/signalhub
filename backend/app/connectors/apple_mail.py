@@ -1,3 +1,6 @@
+# In simple words: Captures Apple Mail. Apple has no API for mail, so we read the mailbox over IMAP with an app
+# password. We check it every minute and read only the new emails.
+
 """Apple Mail = the mailboxes behind it (iCloud, Gmail, ...), read over IMAP with an app password.
 
 Apple offers no Mail API. IMAP works for iCloud (imap.mail.me.com) and any other mailbox the user

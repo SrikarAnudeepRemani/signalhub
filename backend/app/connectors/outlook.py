@@ -1,3 +1,6 @@
+# In simple words: Captures Outlook Mail and Outlook Calendar. Microsoft tells us that something changed, and we
+# ask only for what is new since last time (a delta query).
+
 """Outlook Mail + Outlook Calendar (Graph change notifications -> delta sync)."""
 
 from __future__ import annotations

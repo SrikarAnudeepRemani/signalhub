@@ -1,3 +1,5 @@
+// In simple words: Connects the app to the Android code that reads the call log.
+
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
 import { CallEntry, CallLogModuleEvents } from './CallLog.types';

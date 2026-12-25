@@ -1,3 +1,5 @@
+// In simple words: Decides how the pages fit on a phone, a tablet or a computer.
+
 import { useWindowDimensions } from 'react-native';
 
 export const SIDEBAR = 236; // computer: menu with names

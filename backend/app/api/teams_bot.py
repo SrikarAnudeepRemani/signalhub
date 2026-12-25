@@ -1,3 +1,6 @@
+# In simple words: Answers people who write to our bot in Teams, with commands such as today, status, recent and
+# search. It finds the user by work email and checks that they signed in to that same Microsoft account.
+
 """Microsoft Teams bot (Teams SDK for Python) mounted on the same FastAPI app at /api/messages.
 
 Commands: help · today · status · recent [signal] · search <text> · connect <signal> · disconnect <signal> ·

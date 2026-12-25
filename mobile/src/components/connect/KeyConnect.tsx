@@ -1,3 +1,5 @@
+// In simple words: The connect page that gives the user a key, for example for the Siri shortcut.
+
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 

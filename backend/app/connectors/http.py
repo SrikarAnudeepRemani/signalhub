@@ -1,3 +1,6 @@
+# In simple words: Sends our requests to Google, Microsoft and Slack. It adds the user's token and sorts the
+# errors: sign in again (401), try again later (429 or 5xx), or a permanent problem.
+
 """One API client for every provider: it adds the user's token and turns answers into errors the pipeline understands."""
 
 from __future__ import annotations

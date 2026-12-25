@@ -1,3 +1,6 @@
+# In simple words: Creates, lists and removes our own keys, for AI assistants and for phones. A key is shown
+# only once, and we store only its hash.
+
 """Personal API tokens (MCP / scripts) and device tokens (Siri Shortcut, Android app)."""
 
 from __future__ import annotations

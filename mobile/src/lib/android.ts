@@ -1,3 +1,6 @@
+// In simple words: Sends calls and voice notes from an Android phone to our server. When a call ends, the phone
+// tells us and we send it.
+
 // What the app itself captures on an Android phone: the call log (native module) and voice notes. They are sent to
 // /v1/ingest/device with a key that already belongs to one signal, so no signal is named here.
 import { AppState, PermissionsAndroid, Platform } from 'react-native';

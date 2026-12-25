@@ -1,3 +1,6 @@
+# In simple words: Sends the Teams message that new items were captured. The worker calls it after saving. A
+# user gets at most one message in 10 seconds, so it does not flood the chat.
+
 """The Teams bot's message "new item captured", sent by the worker after saving.
 
 It uses two plain requests instead of the Teams SDK. Loading the SDK took 15 s in a fresh worker, and everything else

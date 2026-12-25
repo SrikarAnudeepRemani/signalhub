@@ -1,14 +1,14 @@
+# In simple words: The sign-in part, shared by Google, Microsoft and Slack.
+#   1. start_oauth    we build the sign-in link and the user opens it
+#   2. consume_state  the user comes back, and we check that the sign-in was started by us
+#   3. exchange_code  we swap the one-time code for tokens (the keys to read their data)
+#   4. access_token   later, we get a new token when the old one is about to expire
+
 """OAuth 2.0 authorization-code flow (+PKCE), the same for every provider.
 
 The `state` parameter is a short-lived HS256 JWT carrying only a nonce; the PKCE verifier and
 return URL stay server-side (routes/oauth:{nonce}) and are single-use.
 """
-
-# In simple words: this file is the "Sign in with Google / Microsoft / Slack" part.
-#   1. start_oauth    we build the sign-in link and the user opens it
-#   2. consume_state  the user comes back, and we check that the sign-in was started by us
-#   3. exchange_code  we swap the one-time code for tokens (the keys to read their data)
-#   4. access_token   later, we get a new token when the old one is about to expire
 
 from __future__ import annotations
 

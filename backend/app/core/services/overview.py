@@ -1,3 +1,6 @@
+# In simple words: Makes the numbers for the Overview page: the last 24 hours, the last 7 days and the next
+# meetings. It counts the saved items each time, so the numbers always match the feed.
+
 """What the Overview page shows, also used by the Teams bot (`today`) and MCP (`get_overview`).
 
 Every number is computed from stored items on request. There are no separate counters that could drift.

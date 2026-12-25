@@ -1,3 +1,6 @@
+# In simple words: Captures Microsoft Teams chats. Microsoft tells us that there is a new message, and we fetch
+# exactly that one. If push is refused, we check every minute.
+
 """Microsoft Teams chats (1:1, group, meeting) via Microsoft Graph.
 
 One subscription per user covers every chat the user is in (`/users/{id}/chats/getAllMessages`, delegated

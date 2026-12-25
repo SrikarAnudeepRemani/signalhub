@@ -1,3 +1,6 @@
+// In simple words: The button that records a voice note on an Android phone. The phone turns the speech into
+// text, and we send the text.
+
 // Android voice notes: the phone turns speech into text, the text is sent like a call (lib/android.ts).
 import { useState } from 'react';
 import { View } from 'react-native';

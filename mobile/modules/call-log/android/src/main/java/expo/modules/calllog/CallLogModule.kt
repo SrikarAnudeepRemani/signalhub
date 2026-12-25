@@ -1,3 +1,5 @@
+// In simple words: Reads the call log on an Android phone, and tells the app when the log changes.
+
 package expo.modules.calllog
 
 import android.Manifest

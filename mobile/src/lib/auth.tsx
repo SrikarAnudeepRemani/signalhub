@@ -1,3 +1,6 @@
+// In simple words: Login, register, password reset and sign out. The login uses Firebase. Register goes through
+// our server, because it checks the limit of 100 users.
+
 import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 

@@ -1,3 +1,5 @@
+// In simple words: The New event button and its form, for the website and Teams.
+
 // The "New event" button and its form. The event goes into the person's own calendar at Google or Microsoft, and
 // comes back to SignalHub like every other event.
 import { useState, type CSSProperties } from 'react';

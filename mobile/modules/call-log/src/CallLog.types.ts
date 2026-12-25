@@ -1,3 +1,5 @@
+// In simple words: The shape of one call that the Android phone gives us.
+
 export type CallLogModuleEvents = {
   onCallLogChanged: (params: { at: number }) => void;
 };

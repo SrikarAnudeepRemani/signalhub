@@ -1,3 +1,5 @@
+// In simple words: The phone app does not run inside Teams, so these functions do nothing here.
+
 // Native stub: the Microsoft Teams integration only exists in the web build (Teams personal tab).
 export async function initTeams(): Promise<boolean> {
   return false;

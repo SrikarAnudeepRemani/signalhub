@@ -1,3 +1,6 @@
+# In simple words: Builds the public server. It joins the REST API, the provider webhooks, the Teams bot and the
+# tools for AI assistants into one app.
+
 """Public API service: REST + OAuth callbacks + webhooks + device ingest + Teams bot + MCP server."""
 
 from __future__ import annotations

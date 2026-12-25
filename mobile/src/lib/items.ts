@@ -1,3 +1,5 @@
+// In simple words: Decides which title and text we show for a captured item.
+
 // How one captured item reads on screen: "Priya Sharma in #launch" with the message below it.
 import { timeRange } from './time';
 import type { Item } from './types';

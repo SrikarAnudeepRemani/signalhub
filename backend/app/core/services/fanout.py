@@ -1,3 +1,6 @@
+# In simple words: Runs after new items are saved. Today it starts the Teams bot message. If that message fails,
+# the items are still safe.
+
 """What happens after new items are stored: today, the message from the Teams bot.
 
 More consumers (for example Glean's search, see glean/index_items.py) belong here too. Kept as an in-process hook for

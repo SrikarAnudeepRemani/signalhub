@@ -1,3 +1,6 @@
+# In simple words: Creates events in the user's own Google or Outlook calendar. It checks the title, times and
+# guests first. If the same request is sent twice, only one event is made.
+
 """Create calendar events, the same way for the app and for AI assistants.
 
 The event goes into the person's own calendar at Google or Microsoft. Nothing is stored here: it comes back through

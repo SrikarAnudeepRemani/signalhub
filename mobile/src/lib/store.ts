@@ -1,3 +1,5 @@
+// In simple words: A small tool to share one value across the whole app.
+
 import { useSyncExternalStore } from 'react';
 
 /** A value shared by the whole app: get() works anywhere, use() keeps a component up to date. */

@@ -1,3 +1,7 @@
+# In simple words: Checks who is calling. There are three kinds of keys: the Firebase login for the app,
+# personal keys for AI assistants, and device keys that can only send data. We store only the hash of our own
+# keys.
+
 """Authentication.
 
 * Firebase ID tokens: mobile app + Teams tab (interactive sign-in)

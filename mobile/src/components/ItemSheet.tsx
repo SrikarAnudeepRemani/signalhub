@@ -1,3 +1,5 @@
+// In simple words: Opens one item in a window on top of the page.
+
 import type { Item } from '@/lib/types';
 
 import { ItemDetails } from './ItemDetails';

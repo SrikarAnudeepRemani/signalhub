@@ -1,3 +1,6 @@
+# In simple words: Connect, disconnect and status for every signal. The app, the Teams bot and the AI tools all
+# use this same code. Disconnect also deletes the stored tokens.
+
 """Connect / disconnect orchestration, shared by every surface (REST, Teams bot, MCP)."""
 
 from __future__ import annotations

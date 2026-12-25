@@ -1,3 +1,7 @@
+# In simple words: The Microsoft code that Teams, Outlook Mail and Outlook Calendar share: the sign-in, the
+# subscription for changes, and the webhook that receives them. We accept only notifications that repeat our own
+# secret.
+
 """Microsoft Graph: sign-in, change notifications and delta queries, shared by every Microsoft signal.
 
 Outlook Mail and Outlook Calendar use push -> delta query. Teams uses push -> fetch that message.

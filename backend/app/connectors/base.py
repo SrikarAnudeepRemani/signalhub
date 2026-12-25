@@ -1,3 +1,7 @@
+# In simple words: The rules every signal must follow: connect, sync (get what is new), renew and disconnect. A
+# push message only tells us that something changed; sync() then gets the new items. If push cannot be set up,
+# we check every minute instead.
+
 """The connector contract: one class per signal, listed in registry.py.
 
 Pattern: "webhook as doorbell, sync as delivery". Push notifications only *trigger* `sync()`, which pulls

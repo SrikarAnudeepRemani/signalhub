@@ -1,3 +1,6 @@
+# In simple words: Registers and deletes users, with a limit of 100. Deleting an account also disconnects every
+# signal and deletes the user's data.
+
 """User accounts: registration (100-user cap), profile bootstrap, account deletion."""
 
 from __future__ import annotations

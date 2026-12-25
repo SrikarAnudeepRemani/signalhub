@@ -1,3 +1,6 @@
+# In simple words: Captures Gmail, both received and sent emails. Google tells us through Pub/Sub that the
+# mailbox changed, and we ask for what is new since our last position (the historyId).
+
 """Gmail: users.watch -> Pub/Sub topic "gmail-push" -> our webhook (doorbell) -> history.list (delivery)."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+// In simple words: Gives the status text and colour of a connection, the same on every page.
+
 import type { Connection } from './types';
 
 /** One wording and one colour for a connection's state, used on every page. */

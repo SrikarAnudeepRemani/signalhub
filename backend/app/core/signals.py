@@ -1,3 +1,6 @@
+# In simple words: Describes what a signal is: its name, its group, how it connects and the steps the app shows.
+# The signals themselves are in the connectors folder.
+
 """What a signal is. The signals themselves are declared by their connectors; see connectors/registry.py."""
 
 from typing import Literal

@@ -1,3 +1,6 @@
+// In simple words: The live updates. The app listens to Firestore, so new items and status changes appear
+// without a refresh.
+
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 

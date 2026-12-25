@@ -1,3 +1,5 @@
+// In simple words: The window that opens on top of a page. Item details and other forms are shown inside it.
+
 import type { ReactNode } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

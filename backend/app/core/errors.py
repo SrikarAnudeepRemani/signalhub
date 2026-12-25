@@ -1,3 +1,6 @@
+# In simple words: Our error types. The type decides what happens next: show a message, ask the user to sign in
+# again, try again later, or stop trying.
+
 """Error types shared by services, connectors and the HTTP layer."""
 
 

@@ -1,3 +1,6 @@
+# In simple words: Captures Google Calendar events. Google calls our webhook when something changes, and we get
+# only the changes since last time with a syncToken. It can also create events, if the user allows it.
+
 """Google Calendar: events.watch push channel (doorbell) -> incremental sync with syncToken (delivery)."""
 
 from __future__ import annotations

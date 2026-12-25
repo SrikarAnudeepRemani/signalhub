@@ -1,3 +1,5 @@
+// In simple words: Draws one icon by its name.
+
 import type { ColorValue } from 'react-native';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 

@@ -1,3 +1,5 @@
+// In simple words: The card of one signal on the Signals page: its logo, status, speed and buttons.
+
 import { View } from 'react-native';
 
 import type { SignalMeta } from '@/lib/catalog';

@@ -1,3 +1,5 @@
+# In simple words: Small helpers that many files use: time, hashes, and cleaning or shortening text.
+
 """Small pure helpers (time, hashing, text cleanup)."""
 
 import hashlib

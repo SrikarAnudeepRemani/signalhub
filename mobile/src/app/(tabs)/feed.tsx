@@ -1,3 +1,6 @@
+// In simple words: The Feed page: everything we captured, newest first, with search and filters. New items
+// appear by themselves.
+
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, SectionList, TextInput, View } from 'react-native';
 

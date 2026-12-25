@@ -1,3 +1,6 @@
+// In simple words: The basic building blocks, such as buttons, cards and text fields. Every page uses them, so
+// the app looks the same everywhere.
+
 // Shared building blocks. Every page is made from these, so a change here changes the whole app.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {

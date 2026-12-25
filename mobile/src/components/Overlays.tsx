@@ -1,3 +1,5 @@
+// In simple words: Shows our own questions and short messages on top of any page.
+
 // The app's own questions and short messages. Opened from anywhere with confirmAction() and notify().
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

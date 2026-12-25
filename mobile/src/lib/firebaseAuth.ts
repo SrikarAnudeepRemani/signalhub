@@ -1,3 +1,5 @@
+// In simple words: Keeps the user signed in on a phone, also after the app is closed.
+
 // Native (iOS / Android): persist the Firebase session in AsyncStorage.
 // getReactNativePersistence only exists in @firebase/auth's "react-native" build; the `firebase/auth`
 // umbrella re-exports that same module at runtime, so both imports share one Auth instance.

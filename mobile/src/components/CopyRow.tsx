@@ -1,3 +1,5 @@
+// In simple words: A line of text with a copy button, for example for a key or an address.
+
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';

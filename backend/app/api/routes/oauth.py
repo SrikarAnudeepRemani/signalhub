@@ -1,3 +1,6 @@
+# In simple words: The page where Google, Microsoft or Slack sends the user back after sign-in. It finishes the
+# connection and takes the user back to the app.
+
 """Where every provider sends the user back to after the sign-in window."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+// In simple words: The page the user sees after signing in to a provider. It says if the connection worked.
+
 // Landing page after an OAuth sign-in (signalhub://connected on native, /connected on web / Teams popup).
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';

@@ -1,3 +1,6 @@
+# In simple words: Saves and loads each user's tokens, always encrypted. It also keeps our position (the
+# cursor), so we know where to continue reading.
+
 """SecretVault: per-connection credentials (encrypted) + sync state (cursor / subscription).
 
 Only the `credentials` dict is encrypted (KMS). Cursors and subscription ids are not secret but

@@ -1,3 +1,6 @@
+// In simple words: The bar chart on the Overview page. It shows what was captured in the last 24 hours or 7
+// days.
+
 // What was captured over the last 24 hours or 7 days, stacked by group. Hover, focus or tap a bar for its numbers;
 // the table button shows every value as text.
 import { useState } from 'react';

@@ -1,3 +1,6 @@
+// In simple words: Calls our server. It adds the user's login token to each request and turns errors into clear
+// messages.
+
 import { config } from './config';
 import { auth } from './firebase';
 

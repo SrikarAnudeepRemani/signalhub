@@ -1,3 +1,6 @@
+# In simple words: Encrypts and decrypts the tokens. In the cloud we use Google Cloud KMS, and the main key
+# never leaves KMS. For local work we use AES-256.
+
 """Encryption of per-user credentials (OAuth tokens, IMAP app passwords).
 
 Production: Cloud KMS symmetric key (keys never leave KMS; IAM-controlled; audit-logged).

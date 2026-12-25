@@ -1,3 +1,6 @@
+# In simple words: The account addresses of our API: register, profile, delete account, and personal keys for AI
+# assistants.
+
 """Registration, profile, account deletion and personal API tokens."""
 
 from __future__ import annotations

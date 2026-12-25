@@ -1,3 +1,5 @@
+// In simple words: The drawings of all icons that the app uses.
+
 // Interface icons from Lucide (https://lucide.dev, ISC licence). Each entry: [shape, attributes] on a 24 x 24 grid.
 export type IconShape = ['path' | 'circle' | 'rect' | 'line' | 'polyline' | 'polygon' | 'ellipse', Record<string, string>];
 

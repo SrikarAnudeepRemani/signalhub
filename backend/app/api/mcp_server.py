@@ -1,3 +1,6 @@
+# In simple words: Gives AI assistants such as Glean and Claude 8 tools, for example to search items, show the
+# overview or create an event. It uses the same services as our app, so nothing is written twice.
+
 """MCP server: SignalHub functionality for Glean (remote MCP server added as Actions), Claude,
 Microsoft Copilot Studio, ChatGPT and any other MCP host. Same core services as the REST API.
 

@@ -1,3 +1,6 @@
+# In simple words: The list of all nine signals. The app, the Teams bot and the AI tools all read this one list.
+# To add a signal, we write its connector and add it here.
+
 """Every signal SignalHub knows. The server, the app, the Teams bot and the MCP server all read this list.
 
 To add a signal: write its connector, add it to the list below, and put its logo in mobile/assets/logos.
