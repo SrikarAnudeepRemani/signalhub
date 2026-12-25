@@ -12,7 +12,8 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.connectors.base import Connector
-from app.core.models import Actor, CapturedItem, Kind
+from app.core.errors import AppError
+from app.core.models import Actor, CapturedItem, EventDraft, Kind
 from app.core.util import parse_iso, to_iso, truncate, utcnow
 from app.core.vault import SecretRecord
 
@@ -63,6 +64,13 @@ class CalendarConnector(Connector):
         self, ctx: AppContext, rec: SecretRecord, start: datetime, end: datetime
     ) -> list[dict[str, Any] | None]:
         """Events between two moments, soonest first, as `upcoming_event()` values. Leave out declined ones."""
+
+    async def create(self, ctx: AppContext, rec: SecretRecord, draft: EventDraft) -> dict[str, Any] | None:
+        """Add an event to the person's main calendar. Returns it as an `upcoming_event()` value.
+
+        `draft.client_id` goes to the provider, so that a request that is sent again does not create a second event.
+        """
+        raise AppError(400, "unsupported", f"Events cannot be created in {self.info.name}")
 
     async def refresh_upcoming(self, ctx: AppContext, rec: SecretRecord, changed: bool = True) -> None:
         now = utcnow()

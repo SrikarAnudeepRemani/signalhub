@@ -32,6 +32,8 @@ export type SignalMeta = {
   description: string;
   /** Set when only the SignalHub app on that kind of phone can connect it. */
   platform: string | null;
+  /** What people can add to it from SignalHub. */
+  creates: 'event' | null;
   setup: Setup | null;
 };
 

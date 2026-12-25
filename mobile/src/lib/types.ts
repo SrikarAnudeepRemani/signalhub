@@ -20,6 +20,8 @@ export type Connection = {
   avgLatencyMs?: number | null;
   lastError?: string | null;
   notice?: string | null;
+  /** The person allowed SignalHub to add events, not only to read. */
+  canCreate?: boolean;
   /** Calendars only: the next meetings, refreshed by the server. */
   upcoming?: Meeting[] | null;
 };
@@ -35,6 +37,20 @@ export type Meeting = {
   joinUrl?: string | null;
   url?: string | null;
   signal?: SignalId;
+};
+
+/** POST /v1/events. The times are UTC ISO text, the time zone says how the invitation shows them. */
+export type EventDraft = {
+  signal: SignalId;
+  clientId: string;
+  title: string;
+  start: string;
+  end: string;
+  timeZone: string;
+  guests: string[];
+  location: string;
+  notes: string;
+  video: boolean;
 };
 
 export type Bucket = { start: string; total: number; counts: Record<Category, number> };

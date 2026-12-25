@@ -1,7 +1,7 @@
 # Live demo script (~10 min)
 
 ## The day before
-- [ ] Reconnect **Google Calendar**: Testing-mode refresh tokens expire after 7 days.
+- [ ] Check **Gmail** and **Google Calendar**: in Testing mode their sign-in ends after 7 days.
 - [ ] Run `MIN_INSTANCES=1 PROJECT_ID=... ./infra/deploy.sh` so there are no cold starts during the demo.
 - [ ] Every signal shows **Connected** on the Signals page.
 - [ ] The mailbox connected as **Apple Mail** holds no private emails, because the Feed shows them.

@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.api import teams_bot
-from app.connectors.registry import get_connector
+from app.connectors.registry import SIGNALS, get_connector
 from app.core.models import Actor, Kind
 from app.core.services import overview as ov
 from app.core.services import pipeline
@@ -98,7 +98,7 @@ async def test_overview_endpoint_reports_problems(client, ctx):
     await ctx.store.put_connection("u1", "apple_mail", {"signal": "apple_mail", "status": "pending"})
     o = (await client.get("/v1/overview", params={"tz": "America/Chicago"}, headers=auth())).json()
     assert o["attention"] == [{"signal": "slack", "name": "Slack", "reason": "Reconnect required"}]
-    assert o["connected"] == 0 and o["total"] == 8 and o["capture"]["typicalMs"] is None
+    assert o["connected"] == 0 and o["total"] == len(SIGNALS) and o["capture"]["typicalMs"] is None
 
 
 async def test_google_keeps_the_next_meetings(ctx, mock_http):

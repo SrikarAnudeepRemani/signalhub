@@ -50,7 +50,7 @@ class SecretVault:
         return SecretRecord(uid, signal, creds, dict(doc.get("cursor") or {}), dict(doc.get("subscription") or {}))
 
     async def save(self, rec: SecretRecord) -> None:
-        """Full save (re-encrypts credentials). Use after connect or token refresh."""
+        """Full save (re-encrypts credentials). Use after connect."""
         ciphertext = await self.crypto.encrypt(json.dumps(rec.credentials).encode())
         await self.store.put_secret(
             rec.uid,
@@ -61,6 +61,13 @@ class SecretVault:
                 "subscription": rec.subscription,
                 "updatedAt": utcnow(),
             },
+        )
+
+    async def save_credentials(self, rec: SecretRecord) -> None:
+        """After a token refresh. Leaves cursor and subscription alone: another process may have moved them on."""
+        ciphertext = await self.crypto.encrypt(json.dumps(rec.credentials).encode())
+        await self.store.update_secret(
+            rec.uid, rec.signal, {"ciphertext": base64.b64encode(ciphertext).decode(), "updatedAt": utcnow()}
         )
 
     async def save_state(self, rec: SecretRecord) -> None:

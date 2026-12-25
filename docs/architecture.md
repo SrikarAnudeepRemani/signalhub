@@ -11,6 +11,7 @@
 | `api` | Cloud Run, public | REST for the app and the Teams tab, sign-in callbacks, webhooks, items from devices, Teams bot (`/api/messages`), MCP server (`/mcp`), signal list (`/v1/catalog`) |
 | `worker` | Cloud Run, private, same image | Reads Pub/Sub messages, runs the connectors, saves items, updates the status, tells the Teams bot. Also runs the two scheduled jobs |
 | `signal-events` | Pub/Sub | Sits between the webhook and the work. Failed work is tried 5 times, then kept in a dead-letter topic |
+| `gmail-push` | Pub/Sub | Gmail puts its notifications here, and Pub/Sub sends them to the api |
 | Two jobs | Cloud Scheduler | Every minute: check the signals without live notifications. Every 15 minutes: renew subscriptions that expire soon |
 | Database | Firestore | Accounts, connection status, items, encrypted sign-in keys, and the lookup from webhook to user |
 | Key | Cloud KMS | Encrypts every user's sign-in keys and app passwords |
@@ -38,6 +39,7 @@ network, and a new signal appears without a new version of the app. See [adding-
 ```
 Connector                  one signal: info, setup(), sync(), handle(), disconnect()
  ├─ OAuthConnector         sign-in window, tokens, refresh
+ │   └─ GoogleConnector    Google's sign-in, shared by its signals
  ├─ PushConnector          subscribe, renew, or check every minute when the provider refuses
  ├─ CalendarConnector      events as items, and the next meetings
  ├─ DeviceConnector        a key for a device that sends its own items
@@ -50,7 +52,8 @@ Connector                  one signal: info, setup(), sync(), handle(), disconne
 | Microsoft Teams | OAuth + Push (Microsoft) | one subscription for all chats of the user | time of the last message |
 | Outlook Mail | GraphDelta | Graph subscription | `deltaLink` |
 | Outlook Calendar | Calendar + GraphDelta | Graph subscription | `deltaLink`, and the end of its one-year window |
-| Google Calendar | Calendar + OAuth + Push | Google channel | `syncToken` |
+| Gmail | Google + Push | Gmail watch, through Pub/Sub | `historyId` |
+| Google Calendar | Calendar + Google + Push | Google channel | `syncToken` |
 | Apple Mail | form with app password | none, checked every minute | last message number |
 | Apple Siri, Google Android | Device | the request is the item | none |
 
@@ -103,12 +106,18 @@ the path is the same.
 The worker asks Slack who is in that conversation and passes the message on to the others who connected. It asks every
 time, so nobody gets messages from a conversation they have left.
 
+## Creating an event
+The app and assistants use the same service, `core/services/events.py`. It checks the permission and the form, and creates
+the event directly at Google or Microsoft. SignalHub stores nothing itself: the event comes back through the normal
+capture, like every other one.
+
 ## What happens when something fails
 | Problem | Answer |
 |---|---|
 | A provider wants an answer within seconds (Slack: 3) | The webhook only checks and publishes. The work happens in the worker |
 | The same event arrives twice | The item id is made from the provider's id, so the second one changes nothing |
 | A notification gets lost | The next sync starts from the saved position and finds the item |
+| A person presses **Create** twice | The form's id goes to Google and Microsoft too, so it stays one event |
 | A subscription is about to expire | The renew job looks every 15 minutes |
 | A person removed the access | The status becomes "Needs attention", with a button to reconnect |
 | An event keeps failing | After 5 tries it goes to the dead-letter topic |
@@ -122,8 +131,13 @@ time, so nobody gets messages from a conversation they have left.
 - **Sign-in keys of the connected apps:** encrypted with KMS, in a collection that no client can read.
 - **Server keys:** in Secret Manager. The server does not start on Cloud Run with the public test key.
 - **Worker:** only Pub/Sub and the scheduler can call it.
-- **Least access:** read-only permissions at the providers, and only the needed roles for each service account.
+- **Least access:** read-only permissions at the providers, and only the needed roles for each service account. Creating
+  events is a separate permission, asked for when a person first uses it, and disconnecting ends it.
+- **Assistants cannot invite guests.** They read text from strangers, and such a text could ask them to send data out.
 - **Mail servers** have to show a valid certificate before a password is sent, and may not be inside our own network.
+- **Gmail notifications** carry a token signed by Google. Only our own Pub/Sub subscription is accepted.
+- **One Google permission per person:** disconnecting Gmail keeps Google Calendar working, and the reverse. Two SignalHub
+  users with the same Google account still share it: when one gives up the access, the other has to connect again.
 - **Known limit:** a sign-in link works for anyone who opens it within 15 minutes. Before real use, a page before the
   sign-in should say which SignalHub account it belongs to.
 

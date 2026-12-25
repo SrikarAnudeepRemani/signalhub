@@ -4,6 +4,7 @@ import json
 
 import httpx
 
+from app.connectors.registry import SIGNALS
 from app.core.context import get_ctx
 from app.core.services.tokens import create_token
 
@@ -41,7 +42,7 @@ async def test_mcp_lists_tools_and_returns_signals(ctx):
             assert not result.get("isError"), result
             payload = result.get("structuredContent") or json.loads(result["content"][0]["text"])
             rows = payload["result"] if isinstance(payload, dict) and "result" in payload else payload
-            assert len(rows) == 8 and rows[0]["signal"] == "slack"
+            assert len(rows) == len(SIGNALS) and rows[0]["signal"] == "slack"
 
             bad = await _call(client, "shp_pat_wrong", "tools/call", {"name": "list_signals", "arguments": {}})
             assert bad["result"].get("isError") is True and "Create a new one" in bad["result"]["content"][0]["text"]

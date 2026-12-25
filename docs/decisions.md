@@ -80,7 +80,7 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
 - **Why:**
   - Push and poll share one code path.
   - A missed or repeated webhook can neither lose data nor create duplicates.
-  - Adding a signal means one new file, one line and a logo. A test adds a made-up ninth signal to prove it.
+  - Adding a signal means one new file, one line and a logo. A test adds a made-up signal to prove it.
 - **Alternatives:** processing webhook payloads directly. That breaks when payloads are partial (Graph basic notifications, Google's data-less pings) and needs separate recovery logic.
 - **Consequences:**
   - Each connection has a mode: push, poll or device. If push setup fails, the connection switches to polling automatically.
@@ -108,7 +108,7 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
 ## ADR-007 · Apple Mail = the mailbox behind it, over IMAP
 - **Decision:**
   - IMAP over TLS with an **app password**, checked every minute from the last message number.
-  - The person chooses iCloud, Gmail or another mailbox.
+  - The person chooses iCloud or another mailbox. Gmail has its own signal, see ADR-007b.
   - The password is encrypted with KMS.
 - **Why:**
   - "Apple Mail" is only an email client. Apple has no Mail API, so we read the mailbox behind it.
@@ -117,6 +117,21 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
   - Apple Mail rules running AppleScript on a Mac: needs a Mac that is always on.
   - IMAP IDLE on an always-on worker: seconds of latency, but a long-lived process. It is the planned upgrade.
 - **Consequences:** up to 60 s of latency for Apple Mail.
+
+## ADR-007b · Gmail: Google sign-in and notifications through Pub/Sub
+- **Decision:**
+  - Its own signal with the `gmail.readonly` permission. It captures received and sent email.
+  - Gmail notifies the topic `gmail-push`, Pub/Sub calls `/webhooks/gmail`, and `history.list` reads what is new.
+  - The watch is renewed every day, and the renewal also syncs.
+- **Why:**
+  - No app password, and seconds instead of up to a minute.
+  - It also helps iCloud users who do not want an app password: iCloud can forward its mail to Gmail. "Sign in with
+    Apple" gives only a name and an address, and we found no public way to join Apple's sign-in for mail apps.
+- **Alternatives:**
+  - Gmail over IMAP with an app password: still possible under Apple Mail, "Other".
+  - One Google sign-in for Gmail and Calendar: less to click, but it asks for more than a person may want to give.
+- **Consequences:**
+  - Google treats this permission as restricted. A public launch needs its review and a security assessment.
 
 ## ADR-008 · Microsoft: one Entra app and Graph notifications for Outlook and Teams
 - **Decision:**
@@ -154,7 +169,7 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
 
 ## ADR-010 · Security model
 - **Decision:**
-  - Read-only, least-privilege scopes.
+  - Read-only, least-privilege scopes. Creating events is the one exception, see ADR-013.
   - Per-user credentials encrypted with KMS in a server-only collection; app secrets in Secret Manager.
   - OIDC between services.
   - Hashed, revocable device and API tokens.
@@ -187,3 +202,22 @@ Each entry gives the decision, why it was chosen, the alternatives considered, a
 - **Consequences:**
   - A test fails when the copy is out of date, and another one when shared code names a signal.
   - Logos stay in the app. A signal without one shows the icon of its group.
+
+## ADR-013 · Events are created in the person's own calendar
+- **Decision:**
+  - The app and AI assistants create events directly in Google or Outlook. SignalHub keeps no calendar of its own.
+  - The permission is asked for when a person first creates an event: `calendar.events.owned` at Google,
+    `Calendars.ReadWrite` at Microsoft. Signing in again keeps it, disconnecting ends it.
+  - Assistants cannot invite guests.
+- **Why:**
+  - Sign-in, both calendar connections and capture already existed. The new event comes back like every other one.
+  - People who only want to read are never asked for more.
+  - An assistant also reads emails from strangers. One of them could ask it to put private data into an invitation.
+- **Alternatives:**
+  - A calendar inside SignalHub: people would have to look in two places, and guests would get no real invitation.
+  - Asking for the permission at the first sign-in: simpler, but everybody would give more than they need.
+  - A prepared link that opens Google's or Outlook's own form: no permission needed, but the person leaves the app.
+- **Consequences:**
+  - Microsoft has no permission for creating only, so `Calendars.ReadWrite` would also allow changes. The code never makes any.
+  - Each form has an id that both providers also get, so pressing the button twice creates one event.
+  - The Android app does not have the button yet, because its form uses the browser's date and time fields.

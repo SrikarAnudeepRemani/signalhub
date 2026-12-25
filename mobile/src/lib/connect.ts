@@ -1,11 +1,12 @@
 import { api } from './api';
 import { authReturnUrl, openAuth } from './platform/openAuth';
-import type { ConnectStart, SignalId } from './types';
+import type { ConnectStart, EventDraft, SignalId } from './types';
 
-/** OAuth signals: ask the API for a sign-in URL, open it; the status board updates live when done. */
-export async function connectOAuth(signal: SignalId): Promise<string> {
+/** OAuth signals: ask the API for a sign-in URL, open it; the status board updates live when done.
+ * `create`: also ask for the permission to add events, not only to read. */
+export async function connectOAuth(signal: SignalId, create = false): Promise<string> {
   const returnTo = authReturnUrl();
-  const start = await api<ConnectStart>(`/v1/connections/${signal}/connect`, { json: { returnTo } });
+  const start = await api<ConnectStart>(`/v1/connections/${signal}/connect`, { json: { returnTo, create } });
   if (start.kind !== 'oauth' || !start.authUrl) throw new Error('Unexpected connect response');
   return openAuth(start.authUrl, returnTo);
 }
@@ -18,5 +19,7 @@ export const completeConnect = (signal: SignalId, values: Record<string, string>
 
 export const disconnectSignal = (signal: SignalId, purge = false) =>
   api(`/v1/connections/${signal}?purge=${purge}`, { method: 'DELETE' });
+
+export const createEvent = (event: EventDraft) => api('/v1/events', { json: event });
 
 export const syncSignal = (signal: SignalId) => api(`/v1/connections/${signal}/sync`, { method: 'POST' });

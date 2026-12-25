@@ -45,7 +45,8 @@ echo $API
    - Redirect URI: **Web**, `$API/oauth/callback/microsoft`.
    - Copy **Application (client) ID** → `MS_CLIENT_ID`.
    - Certificates & secrets → **New client secret**. Copy the **Value** → `MS_CLIENT_SECRET`.
-   - API permissions → Microsoft Graph → **Delegated**: `openid profile email offline_access User.Read Mail.Read Calendars.Read Chat.Read`.
+   - API permissions → Microsoft Graph → **Delegated**: `openid profile email offline_access User.Read Mail.Read Calendars.Read Calendars.ReadWrite Chat.Read`.
+     `Calendars.ReadWrite` is only asked for when a person creates an event.
    - Click **Grant admin consent for <tenant>**; all rows should show green ticks.
 
 ## 3. Google Cloud + Firebase
@@ -70,18 +71,21 @@ echo $API
    - Turn it on and set the Request URL to `$API/webhooks/slack`. It should show *Verified*.
    - Under **Subscribe to events on behalf of users**, add `message.channels message.groups message.im message.mpim`, then Save.
 
-## 5. Google Calendar OAuth (same GCP project)
+## 5. Google Calendar and Gmail OAuth (same GCP project)
 1. Go to **console.cloud.google.com/auth**:
    - Get started → app name *SignalHub* → Audience **External**.
    - Keep the app in **Testing** and add your Google account under **Test users**.
-2. **Data access:** add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar.readonly`.
+2. **Data access:** add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.readonly`,
+   `https://www.googleapis.com/auth/calendar.events.owned` (only asked for when a person creates an event) and
+   `https://www.googleapis.com/auth/gmail.readonly`.
 3. **Clients** → Create client → **Web application**:
    - Redirect URI: `$API/oauth/callback/google`.
    - Copy the Client ID and secret **immediately** → `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET`.
-4. On the consent screen, users will see "Google hasn't verified this app" → **Continue**. In Testing mode tokens expire after 7 days, so reconnect before the demo.
+4. On the consent screen, users will see "Google hasn't verified this app" → **Continue**. In Testing mode
+   tokens expire after 7 days. **Audience → Publish app** ends that: no review is needed for up to 100 people, who still see the warning.
 
 ## 6. Apple (iCloud Mail + Siri)
-- **App-specific password.** Your Apple ID needs 2FA. Go to **account.apple.com** → Sign-In and Security → **App-Specific Passwords** → `+` "SignalHub". You enter it later in the app's Apple Mail form only.
+- **App-specific password.** Your Apple ID needs 2FA. Go to **account.apple.com** → Sign-In and Security → **App-Specific Passwords** → **Generate an app-specific password** → "SignalHub". You enter it later in the app's Apple Mail form only.
 - **iPhone:** Siri on and the Shortcuts app present. For the Siri setup, see [siri-shortcut.md](siri-shortcut.md).
 
 ## 7. Configure, deploy, wire

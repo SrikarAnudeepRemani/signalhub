@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.connectors.calendars import MAX_EVENTS, CalendarConnector, upcoming_event
 from app.connectors.msgraph import BASE_SCOPES, GraphClient, GraphDeltaConnector
-from app.core.errors import PermanentError
+from app.core.errors import AppError, PermanentError
 from app.core.models import Actor, Kind, Mode
 from app.core.signals import SignalInfo
 from app.core.util import parse_iso, to_iso, utcnow
@@ -80,9 +81,10 @@ def _event(row: dict[str, Any]) -> dict[str, Any]:
 class OutlookCalendarConnector(CalendarConnector, GraphDeltaConnector):
     info = SignalInfo(
         id="outlook_calendar", name="Outlook Calendar", category="calendar", provider="Microsoft", mode=Mode.PUSH,
-        connect="oauth", description="New and changed events, and your next meetings",
+        connect="oauth", description="New and changed events, and your next meetings", creates="event",
     )
     scopes = [*BASE_SCOPES, "Calendars.Read"]
+    create_scope = "Calendars.ReadWrite"  # Microsoft has no smaller permission for this
     change_type = "created,updated,deleted"
 
     def resource(self, rec):
@@ -128,6 +130,35 @@ class OutlookCalendarConnector(CalendarConnector, GraphDeltaConnector):
             for row in data.get("value", [])
             if not row.get("isCancelled") and (row.get("responseStatus") or {}).get("response") != "declined"
         ]
+
+    async def create(self, ctx, rec, draft):
+        client = GraphClient(ctx, rec)
+        body: dict[str, Any] = {
+            "subject": draft.title, "transactionId": draft.client_id,
+            "attendees": [{"emailAddress": {"address": g}, "type": "required"} for g in draft.guests],
+        }
+        if draft.location:
+            body["location"] = {"displayName": draft.location}
+        if draft.notes:
+            body["body"] = {"contentType": "text", "content": draft.notes}
+        if draft.video:  # Teams for work accounts. Other accounts have another service, or none
+            calendar = await client.request("GET", "/me/calendar", params={"$select": "defaultOnlineMeetingProvider"})
+            service = calendar.get("defaultOnlineMeetingProvider")
+            if service in (None, "unknown"):
+                raise AppError(400, "no_video", "This Outlook account cannot add a video call. Switch it off and try again.")
+            body |= {"isOnlineMeeting": True, "onlineMeetingProvider": service}
+
+        def at(moment, zone: str) -> dict[str, str]:
+            return {"dateTime": moment.astimezone(ZoneInfo(zone)).strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": zone}
+
+        for zone in dict.fromkeys((draft.time_zone, "UTC")):  # invitations show this zone, but Outlook does not know all
+            try:
+                row = await client.request("POST", "/me/events", headers={"Prefer": 'outlook.timezone="UTC"'},
+                                           json={**body, "start": at(draft.start, zone), "end": at(draft.end, zone)})
+                return upcoming_event(**_event(row))
+            except PermanentError as e:
+                if e.status != 400 or zone == "UTC":
+                    raise
 
     def to_item(self, uid, row, backfill=False):
         if "@removed" in row or not row.get("id") or "subject" not in row:

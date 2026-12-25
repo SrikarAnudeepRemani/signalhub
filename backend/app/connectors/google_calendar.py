@@ -8,15 +8,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-import jwt
 from fastapi import APIRouter, Request, Response
 
 from app.connectors.base import PushConnector
 from app.connectors.calendars import MAX_EVENTS, CalendarConnector, upcoming_event
+from app.connectors.google import GOOGLE, GoogleConnector
 from app.connectors.http import ApiClient
-from app.connectors.oauth import OAuthConnector, OAuthProvider, token_credentials
 from app.core.context import get_ctx
-from app.core.errors import AppError, SyncTokenExpired
+from app.core.errors import PermanentError, SyncTokenExpired
 from app.core.models import Actor, Mode
 from app.core.signals import SignalInfo
 from app.core.util import same_secret, to_iso, utcnow
@@ -24,15 +23,6 @@ from app.core.util import same_secret, to_iso, utcnow
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-GOOGLE = OAuthProvider(
-    "google",
-    authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
-    token_url="https://oauth2.googleapis.com/token",
-    client_id_setting="google_oauth_client_id",
-    client_secret_setting="google_oauth_client_secret",
-    extra={"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
-)
-READ_CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
 CHANNEL_TTL_SECONDS = 7 * 24 * 3600
 EVENTS = "/calendars/primary/events"
 
@@ -83,26 +73,16 @@ def _event(e: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class GoogleCalendarConnector(CalendarConnector, OAuthConnector, PushConnector):
+class GoogleCalendarConnector(CalendarConnector, GoogleConnector, PushConnector):
     info = SignalInfo(
         id="google_calendar", name="Google Calendar", category="calendar", provider="Google", mode=Mode.PUSH,
         connect="oauth", description="New and changed events, and your next meetings", aliases=("gcal", "google"),
+        creates="event",
     )
     webhooks = router
-    provider = GOOGLE
-    scopes = ["openid", "email", READ_CALENDAR]
-
-    def credentials(self, tok):
-        if tok.get("scope") and READ_CALENDAR not in tok["scope"].split():  # Google lets users untick each box
-            raise AppError(400, "missing_permission", "Calendar access was not allowed. Click Connect again and tick "
-                           "the box that lets SignalHub see your Google Calendar.")
-        return token_credentials(tok)
-
-    async def account(self, ctx, rec, tok):
-        if not tok.get("id_token"):
-            return "Google account"
-        # Received directly from Google's token endpoint over TLS, so the signature adds nothing
-        return jwt.decode(tok["id_token"], options={"verify_signature": False}).get("email") or "Google account"
+    read_scope = "https://www.googleapis.com/auth/calendar.readonly"
+    permission = ("Calendar", "your Google Calendar")
+    create_scope = "https://www.googleapis.com/auth/calendar.events.owned"  # only calendars the person owns
 
     async def subscribe(self, ctx, rec):
         channel_id, token = str(uuid4()), secrets.token_urlsafe(24)
@@ -128,15 +108,6 @@ class GoogleCalendarConnector(CalendarConnector, OAuthConnector, PushConnector):
                 log.warning("google channel stop failed (ignored)")
             await ctx.store.delete_route(f"gcal:{sub['channelId']}")
         rec.subscription = {}
-
-    async def disconnect(self, ctx, conn, rec):
-        await super().disconnect(ctx, conn, rec)
-        token = rec and (rec.credentials.get("refresh_token") or rec.credentials.get("access_token"))
-        if token:
-            try:
-                await ctx.http.post("https://oauth2.googleapis.com/revoke", data={"token": token})
-            except Exception:
-                log.warning("google token revoke failed (ignored)")
 
     async def on_connected(self, ctx, conn, rec):
         events, rec.cursor["syncToken"] = await GoogleClient(ctx, rec).first_sync()
@@ -171,6 +142,30 @@ class GoogleCalendarConnector(CalendarConnector, OAuthConnector, PushConnector):
             return bool(e.get("id")) and not declined and e.get("status") != "cancelled"
 
         return [upcoming_event(**_event(e)) for e in data.get("items", []) if coming(e)]
+
+    async def create(self, ctx, rec, draft):
+        client = GoogleClient(ctx, rec)
+        body: dict[str, Any] = {
+            "id": draft.client_id, "summary": draft.title,
+            "start": {"dateTime": to_iso(draft.start), "timeZone": draft.time_zone},
+            "end": {"dateTime": to_iso(draft.end), "timeZone": draft.time_zone},
+            "attendees": [{"email": g} for g in draft.guests],
+        }
+        if draft.location:
+            body["location"] = draft.location
+        if draft.notes:
+            body["description"] = draft.notes
+        if draft.video:
+            body["conferenceData"] = {"createRequest": {
+                "requestId": draft.client_id, "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
+        try:
+            event = await client.request(
+                "POST", EVENTS, params={"sendUpdates": "all", "conferenceDataVersion": "1"}, json=body)
+        except PermanentError as e:
+            if e.status != 409:
+                raise
+            event = await client.request("GET", f"{EVENTS}/{draft.client_id}")  # sent again: it is already there
+        return upcoming_event(**_event(event))
 
     def to_item(self, uid: str, e: dict[str, Any], backfill: bool = False):
         if e.get("status") == "cancelled" or not e.get("id"):

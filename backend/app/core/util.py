@@ -8,6 +8,7 @@ import secrets
 from datetime import UTC, datetime
 
 _FRACTION = re.compile(r"^(.*\.\d{6})\d+(.*)$")
+_HIDDEN = re.compile(r"(?is)<(style|script|head)\b.*?</\1\s*>")  # not text for people
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"[ \t\r\f\v]+")
 _NL = re.compile(r"\n{3,}")
@@ -57,7 +58,7 @@ def same_secret(a: str | None, b: str | None) -> bool:
 def strip_html(value: str | None) -> str:
     if not value:
         return ""
-    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>", "\n", value)
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>", "\n", _HIDDEN.sub("", value))
     text = html.unescape(_TAG.sub("", text))
     text = _WS.sub(" ", text)
     return _NL.sub("\n\n", text).strip()

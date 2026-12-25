@@ -5,7 +5,7 @@ SignalHub is not made or endorsed by any of these companies.
 
 | File | Source | Licence |
 |---|---|---|
-| `slack.png`, `android.png`, `google_calendar.png` | [gilbarbara/logos](https://github.com/gilbarbara/logos) | CC0 1.0 |
+| `slack.png`, `android.png`, `google_calendar.png`, `gmail.png` | [gilbarbara/logos](https://github.com/gilbarbara/logos) | CC0 1.0 |
 | `teams.png`, `outlook_mail.png` | [selfh.st/icons](https://selfh.st/icons/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to PNG |
 | `outlook_calendar.png` | [theSVG](https://thesvg.org) | MIT |
 | `apple_mail.png`, `siri.png` | Drawn for SignalHub | Same as this repository |

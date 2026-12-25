@@ -129,7 +129,7 @@ export default function Signals() {
       )}
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 26 }}>
         <Icon name="shield-check" size={15} color={c.faint} />
-        <Txt v="small" tone="faint" style={{ flexShrink: 1 }}>SignalHub only reads. It never sends, changes or deletes anything in your apps.</Txt>
+        <Txt v="small" tone="faint" style={{ flexShrink: 1 }}>SignalHub only reads, unless you allow it to create events. It never changes or deletes anything in your apps.</Txt>
       </View>
     </Page>
   );

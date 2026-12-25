@@ -12,7 +12,7 @@ read everything else from it: name, group, connect page, texts and status.
 | 5. Refresh the app's copy of the list | `cd backend && uv run python -m app.core.services.catalog > ../mobile/src/lib/catalog.json` |
 | 6. Test it | a test with recorded answers of the provider in `backend/tests/` |
 
-Nothing else changes. `tests/test_new_signal.py` proves it: it adds a made-up ninth signal in one file and takes
+Nothing else changes. `tests/test_new_signal.py` proves it: it adds a made-up signal in one file and takes
 it through connect, capture, search and disconnect. `tests/test_generic.py` fails when shared code names a signal.
 
 An app that is already installed shows the new signal too, because it asks the server for the list
@@ -22,7 +22,8 @@ An app that is already installed shows the new signal too, because it asks the s
 
 | The provider... | Use |
 |---|---|
-| signs people in with OAuth | `OAuthConnector` and an `OAuthProvider` (or reuse `MICROSOFT`, `GOOGLE` or `SLACK`) |
+| signs people in with OAuth | `OAuthConnector` and an `OAuthProvider` (or reuse `MICROSOFT` or `SLACK`) |
+| is a Google product | `GoogleConnector`: only the permission it needs |
 | sends notifications | `PushConnector`: `subscribe()`, `unsubscribe()` and a webhook. Without a working subscription it checks every minute by itself |
 | is in Microsoft Graph and has a delta query | `GraphDeltaConnector`: only the addresses and `to_item()` |
 | has a calendar | `CalendarConnector`: it also feeds "Next meetings" |
@@ -92,7 +93,8 @@ class ForgeConnector(OAuthConnector, PushConnector):
 1. **A notification is only a doorbell.** Check it, then let `sync()` read from the saved position (`rec.cursor`).
 2. **`external_id` must stay the same** when the provider sends an item twice. The item id is made from it, so
    nothing is stored twice.
-3. **Ask for read access only**, and never write a token to a log.
+3. **Ask for read access only**, and never write a token to a log. A calendar that can also create events sets
+   `creates="event"`, names the extra permission in `create_scope` and implements `create()`.
 4. **The id never changes.** It is part of item ids and database paths.
 5. **A new group** of signals is one entry in `CATEGORIES` in [`signals.py`](../backend/app/core/signals.py).
    The fifth group and later ones are grey in the chart until `series` in `mobile/src/theme.tsx` gets more colours.

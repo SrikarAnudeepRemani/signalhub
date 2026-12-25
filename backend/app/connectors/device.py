@@ -42,7 +42,7 @@ def _duration(seconds: int) -> str:
 class DeviceConnector(Connector):
     label: ClassVar[str]  # what the key is for, and who an item is from when the device does not say
 
-    async def begin_connect(self, ctx, uid, return_to):
+    async def begin_connect(self, ctx, uid, return_to, create=False):
         # One key per device signal: making a new one switches the old one off
         for key, _ in await ctx.store.find_routes(uid, signal=self.info.id, type_="device"):
             await ctx.store.delete_route(key)

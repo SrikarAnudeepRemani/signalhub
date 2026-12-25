@@ -32,7 +32,7 @@ def parse_signal(value: str) -> str:
 
 _STATUS_KEYS = (
     "mode", "status", "accountLabel", "connectedAt", "disconnectedAt", "lastEventAt", "lastSyncAt",
-    "itemCount", "avgLatencyMs", "lastError", "notice",
+    "itemCount", "avgLatencyMs", "lastError", "notice", "canCreate",
 )
 
 
@@ -68,17 +68,25 @@ async def owns_account(uid: str, provider: str, account_id: str | None) -> bool:
     return False
 
 
-async def sign_in_link(uid: str, signal: str, surface: str) -> str | None:
+async def sign_in_link(uid: str, signal: str, surface: str, create: bool = False) -> str | None:
     """For surfaces that can only show a link (Teams bot, MCP). None = this signal has to be set up in the app."""
     if SIGNALS[signal].connect != "oauth":
         return None
-    return (await begin_connect(uid, signal, surface=surface)).auth_url
+    return (await begin_connect(uid, signal, surface=surface, create=create)).auth_url
 
 
-async def begin_connect(uid: str, signal: str, return_to: str | None = None, surface: str = "api") -> ConnectStart:
+async def begin_connect(
+    uid: str, signal: str, return_to: str | None = None, surface: str = "api", create: bool = False
+) -> ConnectStart:
+    """`create`: also ask for the permission to add things. Who gave it before is asked for it again, so that signing
+    in again does not take it away."""
     ctx = get_ctx()
     connector = get_connector(signal)
-    result = await connector.begin_connect(ctx, uid, return_to)
+    if create and not connector.info.creates:
+        raise AppError(400, "unsupported", f"Nothing can be created in {connector.info.name}")
+    if connector.info.creates and not create:
+        create = bool((await ctx.store.get_connection(uid, signal) or {}).get("canCreate"))
+    result = await connector.begin_connect(ctx, uid, return_to, create)
     if result.record is not None:
         await finish_connect(uid, signal, result.record, result.label, surface)
     elif result.start.kind == "oauth" and not await ctx.store.get_secret(uid, signal):
@@ -110,7 +118,7 @@ async def complete_oauth(code: str, state: str) -> dict[str, Any]:
         reason = e.message if isinstance(e, AppError) else "Sign-in failed. Please try connecting again."
         await _sign_in_failed(st["uid"], signal, reason)
         raise
-    await finish_connect(st["uid"], signal, rec, label, surface="oauth")
+    await finish_connect(st["uid"], signal, rec, label, surface="oauth", create=bool(st.get("create")))
     return st
 
 
@@ -134,7 +142,11 @@ async def complete_form(uid: str, signal: str, payload: dict[str, Any], surface:
     return await get_status(uid, signal)
 
 
-async def finish_connect(uid: str, signal: str, rec: SecretRecord, label: str | None, surface: str) -> None:
+async def finish_connect(
+    uid: str, signal: str, rec: SecretRecord, label: str | None, surface: str, create: bool = False
+) -> None:
+    """`create`: this sign-in asked for the permission to add things. Providers also give back permissions from an
+    earlier sign-in, and those do not count: disconnecting ended them."""
     ctx = get_ctx()
     info = SIGNALS[signal]
     now = utcnow()
@@ -146,6 +158,7 @@ async def finish_connect(uid: str, signal: str, rec: SecretRecord, label: str | 
         user_id=uid, signal=signal, category=info.category, mode=info.mode,
         status=ConnectionStatus.CONNECTED, account_label=label, connected_at=now,
         next_poll_at=now if info.mode == Mode.POLL else None,
+        can_create=create and get_connector(signal).can_create(rec),
     )
     doc = conn.to_doc()
     for keep in ("itemCount", "avgLatencyMs", "lastEventAt", "lastSyncAt"):  # keep history across reconnects
@@ -175,7 +188,7 @@ async def disconnect(uid: str, signal: str, purge: bool = False, surface: str = 
         {"userId": uid, "signal": signal, "category": SIGNALS[signal].category,
          "status": ConnectionStatus.DISCONNECTED.value, "disconnectedAt": utcnow(), "accountLabel": None,
          "lastError": None, "notice": None, "nextPollAt": None, "subscriptionExpiresAt": None, "upcoming": None,
-         "mode": SIGNALS[signal].mode},
+         "canCreate": False, "mode": SIGNALS[signal].mode},
     )
     deleted = 0
     if purge:

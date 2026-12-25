@@ -6,6 +6,7 @@ import { ActivityChart } from '@/components/ActivityChart';
 import { Icon, type IconName } from '@/components/Icon';
 import { ItemRow, useFresh } from '@/components/ItemRow';
 import { ItemSheet } from '@/components/ItemSheet';
+import { NewEvent } from '@/components/NewEvent';
 import { SignalLogo } from '@/components/SignalLogo';
 import { Button, Card, Dot, Empty, LivePill, Page, Panel, Press, Skeleton, Txt } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -75,7 +76,7 @@ export default function OverviewPage() {
   );
 
   const next = (
-    <Panel title="Next meetings" note="From your calendars, next 7 days">
+    <Panel title="Next meetings" note="From your calendars, next 7 days" right={<NewEvent connections={connections} />}>
       {!known ? (
         <Skeleton height={92} />
       ) : meetings.length ? (

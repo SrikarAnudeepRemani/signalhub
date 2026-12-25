@@ -35,7 +35,8 @@ APP_PASSWORD = re.compile(r"[a-z]{4}(-?[a-z]{4}){3}")  # xxxx-xxxx-xxxx-xxxx (Ap
 MAX_FETCH = 25
 
 SETUP = Setup(
-    intro="Apple has no sign-in for mail, so SignalHub uses an app password. It can be removed at any time.",
+    intro="Apple does not allow a normal login for mail, and your Apple password will not work here. Create an app "
+    "password once. Is your address a Gmail address? Use the Gmail card. It has a normal Google login.",
     question="Which mailbox do you use in Apple Mail?",
     choices=[
         Choice(
@@ -43,17 +44,10 @@ SETUP = Setup(
             placeholders={"email": "you@icloud.com", "appPassword": "xxxx-xxxx-xxxx-xxxx"},
             step=Step(
                 title="Create an app password",
-                text="Go to Sign-In and Security, then App-Specific Passwords, and add one called SignalHub. Apple shows it once.",
+                text="Log in on Apple’s page with your normal Apple password. Choose Sign-In and Security, then App-Specific "
+                     "Passwords, then Generate an app-specific password. Name it SignalHub and copy the password. Apple "
+                     "needs two-factor authentication to be on for this.",
                 link=Link(label="Open Apple Account", url="https://account.apple.com/account/manage"),
-            ),
-        ),
-        Choice(
-            id="gmail", label="Gmail", values={"host": GMAIL_HOST},
-            placeholders={"email": "you@gmail.com", "appPassword": "xxxx xxxx xxxx xxxx"},
-            step=Step(
-                title="Create an app password",
-                text="Create one called SignalHub. Google offers this only when 2-Step Verification is on for your account.",
-                link=Link(label="Open Google app passwords", url="https://myaccount.google.com/apppasswords"),
             ),
         ),
         Choice(
@@ -156,13 +150,13 @@ def _imap_fetch_new(creds: dict[str, Any], uid_validity: int, last_uid: int) -> 
 class AppleMailConnector(Connector):
     info = SignalInfo(
         id="apple_mail", name="Apple Mail", category="email", provider="Apple", mode=Mode.POLL, connect="form",
-        description="New email in iCloud, Gmail or another inbox", aliases=("icloud",),
+        description="New email in iCloud or another inbox", aliases=("icloud",),
     )
 
     def setup(self, settings):
         return SETUP
 
-    async def begin_connect(self, ctx, uid, return_to):
+    async def begin_connect(self, ctx, uid, return_to, create=False):
         return ConnectResult(ConnectStart(signal=self.info.id, kind="form", message=SETUP.intro, fields=SETUP.fields))
 
     async def complete_form(self, ctx, uid, payload):

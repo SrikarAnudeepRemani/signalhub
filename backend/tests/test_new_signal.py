@@ -92,7 +92,7 @@ def forge(ctx, monkeypatch):
     monkeypatch.setitem(registry.SIGNALS, "forge", ForgeConnector.info)
 
 
-async def test_a_ninth_signal_needs_no_change_to_shared_code(forge, client, ctx, mock_http):
+async def test_a_new_signal_needs_no_change_to_shared_code(forge, client, ctx, mock_http):
     mock_http.post("https://forge.test/token").mock(return_value=httpx.Response(200, json={"access_token": "t", "expires_in": 3600}))
     mock_http.get(f"{API}/me").mock(return_value=httpx.Response(200, json={"login": "ana"}))
     mock_http.post(f"{API}/hooks").mock(return_value=httpx.Response(201, json={"id": "h1", "secret": "s3cret"}))
@@ -102,7 +102,7 @@ async def test_a_ninth_signal_needs_no_change_to_shared_code(forge, client, ctx,
 
     # The app draws it from the catalog, and the status board lists it
     catalog = (await client.get("/v1/catalog")).json()
-    assert [s["id"] for s in catalog["signals"]][-1] == "forge" and len(catalog["signals"]) == 9
+    assert [s["id"] for s in catalog["signals"]][-1] == "forge" and len(catalog["signals"]) == 10
     assert "https://forge.test/" in catalog["signInPages"]
     board = (await client.get("/v1/signals", headers=auth())).json()["signals"]
     assert board[-1] | {"signal": "forge", "name": "Forge Reviews", "status": "disconnected"} == board[-1]
@@ -122,7 +122,7 @@ async def test_a_ninth_signal_needs_no_change_to_shared_code(forge, client, ctx,
     assert [(i["title"], i["category"], i["actor"]["name"]) for i in feed] == [("Payment page", "messaging", "Ben")]
     assert len((await client.get("/v1/items/search", params={"q": "totals"}, headers=auth())).json()["items"]) == 1
     overview = (await client.get("/v1/overview", headers=auth())).json()
-    assert (overview["connected"], overview["total"], overview["today"]["signals"]) == (1, 9, {"forge": 1})
+    assert (overview["connected"], overview["total"], overview["today"]["signals"]) == (1, 10, {"forge": 1})
 
     # The Teams bot and the assistants know it too
     assert "Forge Reviews" in teams_bot.render_status(await connections.list_status("u1"))

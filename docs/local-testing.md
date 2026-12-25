@@ -77,7 +77,8 @@ cd mobile && npx expo start --web            # opens http://localhost:8081
 | Outlook Calendar | Connect, then create an event | Appears within about 60 s |
 | Teams chat | Connect, then have the *colleague* send you a Teams chat | Appears within about 60 s |
 | Google Calendar | Connect, then create an event | Appears within about 60 s |
-| Apple Mail | Connect an iCloud, Gmail or other mailbox with an app password. Send it an email | Appears within about 60 s |
+| Gmail | Connect, then send an email to it and one from it | Both appear within about 60 s |
+| Apple Mail | Connect an iCloud or other mailbox with an app password. Send it an email | Appears within about 60 s |
 | Disconnect | Disconnect any signal | Status flips live; new items stop |
 | MCP | Settings → Create a key, then MCP Inspector at `http://localhost:8000/mcp` | Tools list your real items |
 

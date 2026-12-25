@@ -25,6 +25,7 @@ class PermanentError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(f"{status}: {message}")
         self.status = status
+        self.reason = message
 
 
 class SyncTokenExpired(Exception):

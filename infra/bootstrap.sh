@@ -17,7 +17,7 @@ echo "==> Enabling APIs (takes ~1 min)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   pubsub.googleapis.com cloudscheduler.googleapis.com cloudkms.googleapis.com secretmanager.googleapis.com \
   firestore.googleapis.com iamcredentials.googleapis.com identitytoolkit.googleapis.com firebase.googleapis.com \
-  firebasehosting.googleapis.com calendar-json.googleapis.com clouderrorreporting.googleapis.com
+  firebasehosting.googleapis.com calendar-json.googleapis.com gmail.googleapis.com clouderrorreporting.googleapis.com
 
 echo "==> Firestore (Native mode, $REGION - location is permanent)"
 gcloud firestore databases describe --database='(default)' >/dev/null 2>&1 \
@@ -36,7 +36,7 @@ gcloud kms keys describe tokens --keyring=signalhub --location="$REGION" >/dev/n
   || gcloud kms keys create tokens --keyring=signalhub --location="$REGION" --purpose=encryption
 
 echo "==> Pub/Sub topics"
-for t in signal-events signal-events-dlq; do
+for t in signal-events signal-events-dlq gmail-push; do
   gcloud pubsub topics describe "$t" >/dev/null 2>&1 || gcloud pubsub topics create "$t"
 done
 gcloud pubsub subscriptions describe signal-events-dlq-sub >/dev/null 2>&1 \
@@ -60,6 +60,9 @@ for SA in "$API_SA" "$WORKER_SA"; do
   q gcloud pubsub topics add-iam-policy-binding signal-events --member="serviceAccount:$SA" --role=roles/pubsub.publisher
 done
 proj_role "$API_SA" roles/firebaseauth.admin
+# Gmail puts its notifications on this topic
+q gcloud pubsub topics add-iam-policy-binding gmail-push \
+  --member="serviceAccount:gmail-api-push@system.gserviceaccount.com" --role=roles/pubsub.publisher
 # Pub/Sub service agent: publish to the dead-letter topic + mint OIDC tokens for authenticated push
 retry q gcloud pubsub topics add-iam-policy-binding signal-events-dlq --member="serviceAccount:$PUBSUB_AGENT" --role=roles/pubsub.publisher
 retry q gcloud iam service-accounts add-iam-policy-binding "$INVOKER_SA" --member="serviceAccount:$PUBSUB_AGENT" \

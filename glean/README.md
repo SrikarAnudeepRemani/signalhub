@@ -4,7 +4,7 @@ SignalHub plugs into Glean through Glean's two documented extension points.
 
 | Need | Glean feature | SignalHub piece |
 |---|---|---|
-| Ask about, connect and disconnect signals from Glean Assistant or Agents | **Remote MCP server as Actions** (Admin console → Platform → Actions) | `https://<API_URL>/mcp`: tools `list_signals`, `get_signal_status`, `connect_signal`, `disconnect_signal`, `get_overview`, `get_recent_items`, `search_items` |
+| Ask about, connect and disconnect signals from Glean Assistant or Agents | **Remote MCP server as Actions** (Admin console → Platform → Actions) | `https://<API_URL>/mcp`: tools `list_signals`, `get_signal_status`, `connect_signal`, `disconnect_signal`, `get_overview`, `get_recent_items`, `search_items`, `create_event` |
 | Find captured items in Glean Search and in Assistant answers | **Indexing API custom datasource** | `glean/datasource.json` + `glean/index_items.py`; each document is visible only to its owner (`allowedUsers`) |
 
 ## A. Add SignalHub as a remote MCP server (Glean admin)
@@ -13,7 +13,7 @@ SignalHub plugs into Glean through Glean's two documented extension points.
 3. **Authentication:**
    - **Demo:** use **API key**. Glean sends `Authorization: Bearer <key>`; use a SignalHub key from Settings → *Create a key*.
    - **Production:** use **OAuth User**. Each user authorizes once through the enterprise IdP (Entra ID), and SignalHub maps the verified email to the user's account.
-4. Enable the tools for a test group, then ask Glean Assistant: *"Which SignalHub signals are connected?"*, *"What did I capture from Outlook today?"*, *"Disconnect Slack."*
+4. Enable the tools for a test group, then ask Glean Assistant: *"Which SignalHub signals are connected?"*, *"What did I capture from Outlook today?"*, *"Disconnect Slack."*, *"Book 30 minutes tomorrow at 3 PM."* (`create_event` cannot invite guests, on purpose.)
 
 ## B. Make captured items searchable (Indexing API)
 ```bash

@@ -9,8 +9,9 @@ from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.core.auth import Principal, app_user
 from app.core.context import get_ctx
-from app.core.models import ConnectStart, Model
-from app.core.services import connections, items
+from app.core.errors import AppError
+from app.core.models import ConnectStart, EventDraft, Model
+from app.core.services import connections, events, items
 from app.core.services.catalog import catalog
 from app.core.services.overview import overview
 
@@ -19,6 +20,11 @@ router = APIRouter(tags=["signals"])
 
 class ConnectBody(Model):
     return_to: str | None = None
+    create: bool = False  # also ask for the permission to add events
+
+
+class EventBody(EventDraft):
+    signal: str | None = None  # not needed when only one calendar is connected
 
 
 @router.get("/v1/catalog")
@@ -36,7 +42,8 @@ async def list_signals(p: Principal = Depends(app_user)):
 @router.post("/v1/connections/{signal}/connect", response_model=ConnectStart, response_model_exclude_none=True)
 async def connect(signal: str, body: ConnectBody | None = None, p: Principal = Depends(app_user)):
     sid = connections.parse_signal(signal)
-    return await connections.begin_connect(p.uid, sid, (body.return_to if body else None), surface="app")
+    body = body or ConnectBody()
+    return await connections.begin_connect(p.uid, sid, body.return_to, surface="app", create=body.create)
 
 
 @router.post("/v1/connections/{signal}/complete")
@@ -60,6 +67,16 @@ async def disconnect(signal: str, purge: bool = False, p: Principal = Depends(ap
 async def get_overview(tz: str | None = Query(default=None, max_length=64), p: Principal = Depends(app_user)):
     """Key numbers, activity per hour and per day, next meetings and a one-line summary of today."""
     return await overview(p.uid, tz)
+
+
+@router.post("/v1/events", status_code=201)
+async def create_event(body: EventBody, p: Principal = Depends(app_user)):
+    """Add an event to the person's own calendar. It then arrives in the feed like every other event."""
+    if body.guests and p.via == "pat":  # see the create_event tool in mcp_server.py
+        raise AppError(403, "guests_need_app", "Guests can only be invited in the SignalHub app.")
+    sid = connections.parse_signal(body.signal) if body.signal else None
+    draft = EventDraft.model_validate(body.model_dump(exclude={"signal"}))
+    return await events.create_event(p.uid, draft, sid, surface="app")
 
 
 @router.get("/v1/items")

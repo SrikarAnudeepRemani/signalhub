@@ -1,5 +1,8 @@
 """Worker endpoints (private Cloud Run service; only Pub/Sub + Cloud Scheduler can invoke via OIDC)."""
 
+# Receives queued events from Pub/Sub and runs the pipeline,
+# and runs scheduled jobs for polling and renewing subscriptions.
+
 from __future__ import annotations
 
 import base64

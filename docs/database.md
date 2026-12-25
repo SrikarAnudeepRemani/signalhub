@@ -44,6 +44,7 @@ erDiagram
     string lastError
     string notice
     list upcoming "calendars: the next meetings"
+    bool canCreate "calendars: events may be created"
   }
   ITEMS {
     string id PK "signal_sha1(externalId)"
@@ -83,7 +84,7 @@ erDiagram
 | `secrets/{uid}_{signal}` | API + worker | **none** | KMS ciphertext + sync cursor + subscription |
 | `routes/{key}` | API + worker | **none** | Lookups by key: webhook → user, token hash → user, OAuth state. The keys of one Slack workspace start alike, so the worker finds everyone who connected it |
 | `teams_refs/{uid}` | API (bot) | **none** | Conversation reference for proactive messages |
-| `audit/{autoId}` | API + worker | **none** | Connect / disconnect / delete trail |
+| `audit/{autoId}` | API + worker | **none** | Trail of connecting, disconnecting, creating events and deleting |
 | `meta/stats` | API (transaction) | **none** | `userCount`, for the limit in `MAX_USERS` (100) |
 
 ## Example documents

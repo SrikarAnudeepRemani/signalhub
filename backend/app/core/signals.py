@@ -43,6 +43,7 @@ class SignalInfo(Model):
     description: str
     aliases: tuple[str, ...] = ()  # other names people use with the bot and with assistants
     platform: str | None = None  # set when only the SignalHub app on that kind of phone can connect it
+    creates: Literal["event"] | None = None  # what people can add to it from SignalHub
 
 
 # ---- the connect page of signals that need more than a sign-in window ------------------------------

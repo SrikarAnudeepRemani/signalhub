@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from app.connectors.apple_mail import AppleMailConnector
 from app.connectors.base import Connector
 from app.connectors.device import AndroidConnector, SiriConnector
+from app.connectors.gmail import GmailConnector
 from app.connectors.google_calendar import GoogleCalendarConnector
 from app.connectors.outlook import OutlookCalendarConnector, OutlookMailConnector
 from app.connectors.slack import SlackConnector
@@ -31,6 +32,7 @@ for _connector in (
     SlackConnector(),
     TeamsChatConnector(),
     OutlookMailConnector(),
+    GmailConnector(),
     AppleMailConnector(),
     SiriConnector(),
     AndroidConnector(),

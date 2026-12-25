@@ -3,8 +3,9 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
+from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.core.util import ensure_utc, sha1_hex, truncate, utcnow
@@ -82,6 +83,21 @@ class Connection(Model):
     notice: str | None = None  # informational, e.g. "push unavailable; polling every minute"
     next_poll_at: datetime | None = None
     subscription_expires_at: datetime | None = None
+    can_create: bool = False  # the person allowed adding things to it, not only reading
+
+
+class EventDraft(Model):
+    """An event to add to someone's calendar. The times are exact moments, the time zone says how to show them."""
+
+    title: str
+    start: AwareDatetime
+    end: AwareDatetime
+    time_zone: str = "UTC"
+    guests: list[str] = Field(default_factory=list)
+    location: str | None = None
+    notes: str | None = None
+    video: bool = False
+    client_id: str = Field(default_factory=lambda: uuid4().hex)  # the same one when a request is sent again
 
 
 class User(Model):

@@ -27,11 +27,11 @@ async def test_register_duplicate_and_user_cap(client):
     assert over.status_code == 403 and over.json()["error"]["code"] == "user_cap"  # MAX_USERS=3 in tests
 
 
-async def test_status_board_lists_all_eight_signals(client):
+async def test_status_board_lists_every_signal(client):
     r = await client.get("/v1/signals", headers=auth())
     signals = r.json()["signals"]
     assert [s["signal"] for s in signals] == [
-        "slack", "teams", "outlook_mail", "apple_mail", "siri", "android", "google_calendar", "outlook_calendar"
+        "slack", "teams", "outlook_mail", "gmail", "apple_mail", "siri", "android", "google_calendar", "outlook_calendar"
     ]
     assert all(s["status"] == "disconnected" for s in signals)
 

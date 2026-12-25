@@ -53,9 +53,16 @@ class Connector(ABC):
         """The provider's own id of the person who signed in. Nobody can choose it, unlike an email address."""
         return None
 
+    def can_create(self, rec: SecretRecord) -> bool:
+        """Did the person allow adding things to this signal, not only reading it?"""
+        return False
+
     # ---- connecting ---------------------------------------------------------------------------------
     @abstractmethod
-    async def begin_connect(self, ctx: AppContext, uid: str, return_to: str | None) -> ConnectResult: ...
+    async def begin_connect(
+        self, ctx: AppContext, uid: str, return_to: str | None, create: bool = False
+    ) -> ConnectResult:
+        """`create`: also ask for the permission to add things. Only for signals whose info says what they create."""
 
     async def complete_oauth(
         self, ctx: AppContext, uid: str, code: str, verifier: str | None

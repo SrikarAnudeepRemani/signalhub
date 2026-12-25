@@ -10,6 +10,7 @@
       "description": "Channels, private channels and direct messages",
       "aliases": [],
       "platform": null,
+      "creates": null,
       "setup": null
     },
     {
@@ -22,6 +23,7 @@
       "description": "One-to-one, group and meeting chats",
       "aliases": [],
       "platform": null,
+      "creates": null,
       "setup": null
     },
     {
@@ -36,6 +38,22 @@
         "outlook"
       ],
       "platform": null,
+      "creates": null,
+      "setup": null
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "category": "email",
+      "provider": "Google",
+      "mode": "push",
+      "connect": "oauth",
+      "description": "Email you receive and send in Gmail",
+      "aliases": [
+        "google mail"
+      ],
+      "platform": null,
+      "creates": null,
       "setup": null
     },
     {
@@ -45,13 +63,14 @@
       "provider": "Apple",
       "mode": "poll",
       "connect": "form",
-      "description": "New email in iCloud, Gmail or another inbox",
+      "description": "New email in iCloud or another inbox",
       "aliases": [
         "icloud"
       ],
       "platform": null,
+      "creates": null,
       "setup": {
-        "intro": "Apple has no sign-in for mail, so SignalHub uses an app password. It can be removed at any time.",
+        "intro": "Apple does not allow a normal login for mail, and your Apple password will not work here. Create an app password once. Is your address a Gmail address? Use the Gmail card. It has a normal Google login.",
         "question": "Which mailbox do you use in Apple Mail?",
         "choices": [
           {
@@ -59,7 +78,7 @@
             "label": "iCloud",
             "step": {
               "title": "Create an app password",
-              "text": "Go to Sign-In and Security, then App-Specific Passwords, and add one called SignalHub. Apple shows it once.",
+              "text": "Log in on Apple’s page with your normal Apple password. Choose Sign-In and Security, then App-Specific Passwords, then Generate an app-specific password. Name it SignalHub and copy the password. Apple needs two-factor authentication to be on for this.",
               "link": {
                 "label": "Open Apple Account",
                 "url": "https://account.apple.com/account/manage"
@@ -72,26 +91,6 @@
             "placeholders": {
               "email": "you@icloud.com",
               "appPassword": "xxxx-xxxx-xxxx-xxxx"
-            }
-          },
-          {
-            "id": "gmail",
-            "label": "Gmail",
-            "step": {
-              "title": "Create an app password",
-              "text": "Create one called SignalHub. Google offers this only when 2-Step Verification is on for your account.",
-              "link": {
-                "label": "Open Google app passwords",
-                "url": "https://myaccount.google.com/apppasswords"
-              },
-              "quote": null
-            },
-            "values": {
-              "host": "imap.gmail.com"
-            },
-            "placeholders": {
-              "email": "you@gmail.com",
-              "appPassword": "xxxx xxxx xxxx xxxx"
             }
           },
           {
@@ -150,6 +149,7 @@
       "description": "Notes you speak to Siri on iPhone or Mac",
       "aliases": [],
       "platform": null,
+      "creates": null,
       "setup": {
         "intro": "Apple does not let apps read what you ask Siri. A shortcut sends the notes you choose to speak.",
         "question": null,
@@ -187,6 +187,7 @@
         "phone"
       ],
       "platform": "android",
+      "creates": null,
       "setup": {
         "intro": "SignalHub captures calls within seconds after they end, and the notes you speak in the app.",
         "question": null,
@@ -216,6 +217,7 @@
         "google"
       ],
       "platform": null,
+      "creates": "event",
       "setup": null
     },
     {
@@ -228,6 +230,7 @@
       "description": "New and changed events, and your next meetings",
       "aliases": [],
       "platform": null,
+      "creates": "event",
       "setup": null
     }
   ],
